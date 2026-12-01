@@ -2,6 +2,7 @@ package `fun`.kirari.hanako.core.network.account
 
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import `fun`.kirari.hanako.core.data.account.AccountChannel
@@ -93,6 +94,12 @@ class WebAccountChannelClient(
                     view.webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, url: String) {
                             if (cont.isActive) cont.resume(true)
+                        }
+
+                        // 只放 http(s) 在 WebView 内打开：厂商页跳 App 深链时 WebView 打不开会白屏。
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val scheme = request.url.scheme?.lowercase()
+                            return scheme != "http" && scheme != "https"
                         }
                     }
                     view.loadUrl(url)

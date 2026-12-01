@@ -51,7 +51,6 @@ import `fun`.kirari.hanako.core.data.displayName
 import `fun`.kirari.hanako.core.data.resolveModelName
 import `fun`.kirari.hanako.core.data.resolveModelProvider
 import `fun`.kirari.hanako.feature.settings.ui.settings.TranscriptionSettingsCard
-import `fun`.kirari.llm.core.ProviderKind
 import `fun`.kirari.llm.core.RemoteModelOption
 
 @Composable
@@ -204,9 +203,10 @@ Row(
 
     Spacer(modifier = Modifier.width(16.dp))
 
-    // 左侧：功能名 + 该提供方下的推荐模型（优先用检测到的模型，没检测过时用写死列表兜底）
-    val detectedIds = provider?.let { detectedModels[it.id].orEmpty().map { model -> model.id } }.orEmpty()
-    val recommended = detectedRecommendedModels(detectedIds, provider?.kind ?: ProviderKind.OPENAI_COMPATIBLE, purpose)
+    // 左侧：功能名 + 该提供方下的推荐模型（只从拉取到的模型里挑，没检测过不兜底）
+    val detection = provider?.let { detectedModels[it.id] }
+    val detectedIds = detection.orEmpty().map { model -> model.id }
+    val recommended = detectedRecommendedModels(detectedIds, purpose)
     Column(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -218,14 +218,19 @@ Row(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = if (recommended.isEmpty()) {
-                "无推荐模型，可填自定义模型"
-            } else {
-                "推荐：" + recommended.joinToString("、") { it.id }
+            text = when {
+                recommended.isNotEmpty() -> {
+                    val first = recommended.first()
+                    "推荐：" + recommended.joinToString("、") { "${it.id}（${it.strengths}）" } +
+                        "\n原因：${first.reason}"
+                }
+                detection == null -> "未检测模型：请先在提供方页面点“开始检测”"
+                detectedIds.isEmpty() -> "已检测到 0 个模型"
+                else -> "已检测到 ${detectedIds.size} 个模型，无匹配该用途的推荐"
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
     }

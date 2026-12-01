@@ -80,7 +80,7 @@ internal class QuestionBankController(
                     replaced = replace
                 )
             }.onFailure { error ->
-                _lastMessage.value = "导入失败：${error.message ?: "未知错误"}"
+                _lastMessage.value = "导入失败（${error::class.simpleName}）：${error.message ?: "未知错误"}"
             }.getOrNull()
             if (result != null) {
                 _stats.value = repository.stats()
@@ -104,7 +104,7 @@ internal class QuestionBankController(
                 }
                 _lastMessage.value = "模板已导出"
             }.onFailure { error ->
-                _lastMessage.value = "导出模板失败：${error.message ?: "未知错误"}"
+                _lastMessage.value = "导出模板失败（${error::class.simpleName}）：${error.message ?: "未知错误"}"
             }
         }
     }
@@ -123,7 +123,7 @@ internal class QuestionBankController(
                 file
             )
         }.onFailure { error ->
-            _lastMessage.value = "导出模板失败：${error.message ?: "未知错误"}"
+            _lastMessage.value = "导出模板失败（${error::class.simpleName}）：${error.message ?: "未知错误"}"
         }.getOrNull()
     }
 

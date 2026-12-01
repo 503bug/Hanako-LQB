@@ -93,9 +93,13 @@ fun parseQuestionBankExcel(input: InputStream, fileName: String): QuestionBankEx
         val headers = (0 until headerRow.lastCellNum.toInt()).map { cellText(headerRow.getCell(it)) }
         val (columns, optionColumns) = mapHeaderColumns(headers)
         val questionCol = columns["question"]
-            ?: throw QuestionBankExcelException("表头缺少“题目”列（B 列）")
+            ?: throw QuestionBankExcelException(
+                "表头缺少“题目”列（B 列），实际表头：${headers.joinToString("、").ifBlank { "（空）" }}"
+            )
         val answerCol = columns["answer"]
-            ?: throw QuestionBankExcelException("表头缺少“答案”列")
+            ?: throw QuestionBankExcelException(
+                "表头缺少“答案”列，实际表头：${headers.joinToString("、").ifBlank { "（空）" }}"
+            )
 
         val entries = mutableListOf<QuestionBankEntry>()
         val errorRows = mutableListOf<Int>()
@@ -140,6 +144,8 @@ fun parseQuestionBankExcel(input: InputStream, fileName: String): QuestionBankEx
 fun writeQuestionBankTemplate(output: OutputStream) {
     val workbook = XSSFWorkbook()
     val sheet = workbook.createSheet("题库")
+    // 冻结第 1 行表头：向下滚动时标题栏始终可见。
+    sheet.createFreezePane(0, 1)
     val requiredStyle = workbook.createCellStyle().apply {
         fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.ROSE.index
         fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND

@@ -63,6 +63,8 @@
 -keep class org.apache.commons.compress.** { *; }
 -keep class org.apache.commons.collections4.** { *; }
 -keep class com.zaxxer.sparsebitset.** { *; }
+# 本地题库：导入/导出入口类，防 R8 误删导致真机上报 ClassNotFound。
+-keep class fun.kirari.hanako.core.data.questionbank.** { *; }
 -dontwarn org.apache.poi.**
 -dontwarn org.apache.xmlbeans.**
 -dontwarn org.openxmlformats.**

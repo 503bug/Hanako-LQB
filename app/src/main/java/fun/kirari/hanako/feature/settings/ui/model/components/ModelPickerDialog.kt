@@ -168,11 +168,11 @@ internal fun ModelPickerDialog(
     val filteredModels = remember(pickerState.entries, query) {
         filterModelEntries(pickerState.entries, query)
     }
-    // 该提供方 × 该用途的推荐模型：从本次检测到的模型里挑，点一下直接选中；
-    // 没拉到检测结果时用写死列表兜底；不在列表里就走下面的自定义模型。
+    // 该提供方 × 该用途的推荐模型：只从本次拉取到的模型里挑，点一下直接选中；
+    // 没拉到检测结果时没有推荐；不在列表里就走下面的自定义模型。
     val detectedIds = remember(pickerState.entries) { pickerState.entries.map { it.id } }
-    val recommended = remember(provider.kind, purpose, detectedIds) {
-        if (purpose == null) emptyList() else detectedRecommendedModels(detectedIds, provider.kind, purpose)
+    val recommended = remember(purpose, detectedIds) {
+        if (purpose == null) emptyList() else detectedRecommendedModels(detectedIds, purpose)
     }
 
     Dialog(
@@ -209,7 +209,12 @@ internal fun ModelPickerDialog(
                                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                         Text(text = model.id, style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            text = model.label,
+                                            text = "擅长：${model.strengths}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "推荐原因：${model.reason}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -217,9 +222,13 @@ internal fun ModelPickerDialog(
                                 }
                             }
                         }
-                    } else if (purpose == ModelPurpose.TRANSCRIPTION) {
+                    } else {
                         Text(
-                            text = "该提供方无推荐转写模型：请用 OpenAI Compatible 提供方配 whisper-1 等模型，或点下方「使用自定义模型」手动填写。",
+                            text = if (purpose == ModelPurpose.TRANSCRIPTION) {
+                                "未检测到匹配的转写模型：请先在提供方页面点“开始检测”，或用 OpenAI Compatible 提供方配 whisper 系模型，或点下方「使用自定义模型」手动填写。"
+                            } else {
+                                "未检测到匹配该用途的推荐模型：请先在提供方页面点“开始检测”，或直接从下方列表选择/自定义。"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

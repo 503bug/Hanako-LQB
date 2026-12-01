@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
@@ -328,6 +331,7 @@ private fun AccountLoginWebViewDialog(
     var checking by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loginDetected by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
     /** 查一次登录态：Cookie 非空，且对话页检测通过。 */
     suspend fun checkLoginOnce(): Boolean {
@@ -381,13 +385,58 @@ private fun AccountLoginWebViewDialog(
                             CookieManager.getInstance().setAcceptCookie(true)
                             // 厂商登录常在第三方域名完成，须放行第三方 Cookie 否则会话立不起来。
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            // 每次打开都清一次缓存：坏缓存会让页面一直白屏。
+                            clearCache(true)
                             webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                    loadError = null
+                                }
+
                                 override fun onPageFinished(view: WebView, url: String) {
                                     checkLogin { loggedIn ->
                                         if (loggedIn && !loginDetected) {
                                             loginDetected = true
                                             onLoggedIn()
                                         }
+                                    }
+                                }
+
+                                // 只放 http(s) 在 WebView 内打开：厂商页常在移动端跳 App 深链
+                                // （doubao:// 等），WebView 打不开会直接白屏，拦下来留在网页上。
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    val scheme = request.url.scheme?.lowercase()
+                                    return scheme != "http" && scheme != "https"
+                                }
+
+                                // 主页面加载失败时别静默白屏：把错误打出来，方便定位。
+                                override fun onReceivedError(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                    error: WebResourceError
+                                ) {
+                                    if (request.isForMainFrame) {
+                                        loadError = "页面加载失败：${error.errorCode} ${error.description}"
+                                    }
+                                }
+
+                                @Suppress("DEPRECATION")
+                                override fun onReceivedError(
+                                    view: WebView,
+                                    errorCode: Int,
+                                    description: String,
+                                    failingUrl: String
+                                ) {
+                                    loadError = "页面加载失败：$errorCode $description"
+                                }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                    errorResponse: WebResourceResponse
+                                ) {
+                                    if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                                        loadError = "页面加载失败：HTTP ${errorResponse.statusCode}"
                                     }
                                 }
                             }
@@ -439,6 +488,19 @@ private fun AccountLoginWebViewDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (loadError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        loadError ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        loadError = null
+                        webView?.reload()
+                    }) { Text("重新加载") }
+                }
             }
         },
         confirmButton = {

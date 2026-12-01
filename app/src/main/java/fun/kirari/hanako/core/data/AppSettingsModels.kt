@@ -216,87 +216,55 @@ enum class ProviderPreset(val label: String) {
     CUSTOM("自定义提供方")
 }
 
-/** 一个推荐模型：id 即填进模型选择器的 model 字段，label 是界面上给用户的说明。 */
-data class RecommendedModel(val id: String, val label: String)
+/** 一个推荐模型：只从检测到的模型里挑。
+ * id 填进模型选择器的 model 字段；strengths 是按模型名推断的擅长（/models 只给 id，
+ * 没有能力元数据，只能从名字推断）；reason 是推荐它的原因。 */
+data class RecommendedModel(val id: String, val strengths: String, val reason: String)
 
 /**
- * 各提供方种类 × 各用途的推荐模型。
- *
- * 只列本应用确认能走通的：OpenAI 兼容网关（含各类中转/自定义网关）按 OpenAI 形态给；
- * Anthropic、Google 没有本应用可直接调用的 ASR 接口，转写返回空列表，
- * 界面会提示改用 OpenAI Compatible 提供方配 whisper 系模型。
- */
-fun recommendedModels(kind: ProviderKind, purpose: ModelPurpose): List<RecommendedModel> = when (kind) {
-    ProviderKind.OPENAI_COMPATIBLE, ProviderKind.OPENAI_RESPONSES -> when (purpose) {
-        ModelPurpose.OCR -> listOf(
-            RecommendedModel("qwen-vl-ocr", "推荐：公式/表格识别好"),
-            RecommendedModel("gpt-4.1-mini", "推荐：快、便宜"),
-            RecommendedModel("gpt-4o-mini", "通用 OCR")
-        )
-        ModelPurpose.TEXT -> listOf(
-            RecommendedModel("gpt-4o-mini", "推荐：快、便宜"),
-            RecommendedModel("gpt-4o", "推荐：推理更强"),
-            RecommendedModel("gpt-4.1", "长文本")
-        )
-        ModelPurpose.VISION -> listOf(
-            RecommendedModel("gpt-4o", "推荐：看图作答"),
-            RecommendedModel("gpt-4.1", "细节更好"),
-            RecommendedModel("qwen-vl-max", "中文题目友好")
-        )
-        ModelPurpose.TRANSCRIPTION -> listOf(
-            RecommendedModel("whisper-1", "推荐：通用转写"),
-            RecommendedModel("gpt-4o-transcribe", "推荐：准确率高"),
-            RecommendedModel("gpt-4o-mini-transcribe", "快、便宜")
-        )
-    }
-    ProviderKind.ANTHROPIC -> when (purpose) {
-        ModelPurpose.OCR -> listOf(RecommendedModel("claude-sonnet-4-5", "推荐：OCR + 推理"))
-        ModelPurpose.TEXT -> listOf(
-            RecommendedModel("claude-sonnet-4-5", "推荐：推理强"),
-            RecommendedModel("claude-haiku-4-5", "快、便宜")
-        )
-        ModelPurpose.VISION -> listOf(RecommendedModel("claude-sonnet-4-5", "推荐：看图作答"))
-        ModelPurpose.TRANSCRIPTION -> emptyList()
-    }
-    ProviderKind.GOOGLE -> when (purpose) {
-        ModelPurpose.OCR -> listOf(RecommendedModel("gemini-2.5-flash", "推荐：快、便宜"))
-        ModelPurpose.TEXT -> listOf(
-            RecommendedModel("gemini-2.5-flash", "推荐：快、便宜"),
-            RecommendedModel("gemini-2.5-pro", "推荐：推理更强")
-        )
-        ModelPurpose.VISION -> listOf(
-            RecommendedModel("gemini-2.5-pro", "推荐：看图作答"),
-            RecommendedModel("gemini-2.5-flash", "快、便宜")
-        )
-        ModelPurpose.TRANSCRIPTION -> emptyList()
-    }
-    ProviderKind.KIRARI_NETWORK -> emptyList()
-}
-
-/**
- * 从检测到的模型里给各用途挑推荐。
- *
- * 优先按用途关键词过滤检测到的模型 id；滤不到就看写死的推荐里有哪些是真检测到的；
- * 还没有检测结果时直接用写死的推荐，保证界面不空。
+ * 从检测到的模型里给各用途挑推荐：只显示拉取到的模型，不用写死列表兜底。
+ * 没检测过、或检测到的模型里没有匹配该用途的，都返回空列表，界面据此提示去检测。
  */
 fun detectedRecommendedModels(
     detectedIds: List<String>,
-    kind: ProviderKind,
     purpose: ModelPurpose
 ): List<RecommendedModel> {
-    val hardcoded = recommendedModels(kind, purpose)
-    if (detectedIds.isEmpty()) return hardcoded
-    val byPurpose = detectedIds.filter { matchesPurpose(it, purpose) }
+    if (detectedIds.isEmpty()) return emptyList()
+    return detectedIds.filter { matchesPurpose(it, purpose) }
         .distinctBy { it.lowercase() }
         .take(3)
-    if (byPurpose.isNotEmpty()) {
-        return byPurpose.map { RecommendedModel(it, "已检测到") }
+        .map { id ->
+            val (strengths, reason) = modelStrengthsAndReason(id, purpose)
+            RecommendedModel(id = id, strengths = strengths, reason = reason)
+        }
+}
+
+/** 按模型 id 关键词推断擅长与推荐原因。 */
+fun modelStrengthsAndReason(modelId: String, purpose: ModelPurpose): Pair<String, String> {
+    val id = modelId.lowercase()
+    return when {
+        id.contains("ocr") -> "文字识别" to "模型名含 OCR，专用于图片文字识别"
+        id.contains("whisper") -> "语音转写" to "模型名含 Whisper，专用于语音转文字"
+        id.contains("transcri") || id.contains("speech") || id.contains("audio") ||
+            id.contains("asr") || id.contains("stt") ->
+            "语音识别" to "模型名含语音标识，支持语音转文字"
+        id.contains("vision") || id.contains("vl") || id.contains("multimodal") ||
+            id.contains("4v") || id.contains("image") ->
+            "看图/多模态" to "模型名含视觉标识，支持图像理解"
+        id.contains("gpt-4o") || id.contains("gpt-4.1") ->
+            "看图/多模态" to "模型名含 4o/4.1，支持图像理解与文本"
+        id.contains("gemini") || id.contains("claude") ->
+            "看图/多模态" to "模型名含 Gemini/Claude，支持图像理解与文本"
+        id.contains("reason") || id.contains("r1") || id.contains("o1") ->
+            "深度推理" to "模型名含推理标识，擅长复杂推理"
+        id.contains("embed") -> "向量嵌入" to "模型名含 embedding，用于向量检索"
+        else -> when (purpose) {
+            ModelPurpose.TEXT -> "通用文本" to "检测到的通用文本模型，适合问答与写作"
+            ModelPurpose.OCR -> "文字识别" to "检测到的模型，用于图片文字识别"
+            ModelPurpose.VISION -> "看图/多模态" to "检测到的模型，用于图像理解"
+            ModelPurpose.TRANSCRIPTION -> "语音转写" to "检测到的模型，用于语音转文字"
+        }
     }
-    val hardcodedDetected = hardcoded.filter { rec ->
-        detectedIds.any { it.equals(rec.id, ignoreCase = true) }
-    }
-    if (hardcodedDetected.isNotEmpty()) return hardcodedDetected
-    return hardcoded
 }
 
 private fun matchesPurpose(modelId: String, purpose: ModelPurpose): Boolean {

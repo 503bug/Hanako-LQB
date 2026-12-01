@@ -8,19 +8,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -65,12 +68,8 @@ internal fun QuestionBankSettingsCard(
         if (uri != null) onExportTemplate(uri) else onExportTemplateCancelled()
     }
 
-    LaunchedEffect(lastMessage) {
-        if (lastMessage != null) {
-            Toast.makeText(context, lastMessage, Toast.LENGTH_LONG).show()
-            onConsumeMessage()
-        }
-    }
+    // 导入/导出结果直接显示在卡片里（全文保留，点“知道了”才消失）：Toast 几秒就没，
+    // 长报错看不全。
 
     val statsText = if (stats.count == 0) {
         "未导入题库。先导出模板填好，再导入 Excel。"
@@ -163,6 +162,25 @@ internal fun QuestionBankSettingsCard(
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (lastMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            lastMessage,
+                            modifier = Modifier.weight(1f),
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = onConsumeMessage) { Text("知道了") }
+                    }
+                }
+            }
         }
     }
 
