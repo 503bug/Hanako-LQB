@@ -549,7 +549,7 @@ private fun AccountLoginWebViewDialog(
                                     return super.onConsoleMessage(message)
                                 }
                             }
-                            val webViewPackage = WebView.getCurrentWebViewPackage(context)
+                            val webViewPackage = WebView.getCurrentWebViewPackage()
                             AppDebugLogStore.i(
                                 "AccountLogin",
                                 "打开登录 ${vendor.displayName}，WebView=${webViewPackage?.versionName}，UA=${settings.userAgentString}"
