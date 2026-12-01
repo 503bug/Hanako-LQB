@@ -3,6 +3,7 @@ package `fun`.kirari.hanako.feature.settings.ui.settings
 import android.graphics.Bitmap
 import android.os.Message
 import android.webkit.CookieManager
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -332,6 +333,8 @@ private fun AccountLoginWebViewDialog(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loginDetected by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var loadProgress by remember { mutableStateOf(0) }
+    var consoleError by remember { mutableStateOf<String?>(null) }
 
     /** 查一次登录态：Cookie 非空，且对话页检测通过。 */
     suspend fun checkLoginOnce(): Boolean {
@@ -386,11 +389,22 @@ private fun AccountLoginWebViewDialog(
                             // 厂商登录常在第三方域名完成，须放行第三方 Cookie 否则会话立不起来。
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            // 去掉 WebView 标识（; wv）：部分厂商站对内嵌 WebView 会给降级页或 App 跳转页，
+                            // 伪装成普通 Chrome 才能拿到正常网页。
+                            settings.userAgentString = settings.userAgentString
+                                ?.replace("; wv", "")
+                                ?.replace(" Version/4.0", "")
+                            // 不读缓存：坏缓存会让页面一直白屏。
+                            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                            settings.setSupportMultipleWindows(true)
+                            settings.javaScriptCanOpenWindowsAutomatically = true
                             // 每次打开都清一次缓存：坏缓存会让页面一直白屏。
                             clearCache(true)
                             webViewClient = object : WebViewClient() {
                                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                                     loadError = null
+                                    consoleError = null
+                                    loadProgress = 0
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String) {
@@ -476,6 +490,18 @@ private fun AccountLoginWebViewDialog(
                                     resultMsg.sendToTarget()
                                     return true
                                 }
+
+                                override fun onProgressChanged(view: WebView, newProgress: Int) {
+                                    loadProgress = newProgress
+                                }
+
+                                // 页面 JS 报错直接显示出来：白屏时能看到底是脚本挂了还是压根没加载。
+                                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                        consoleError = message.message()
+                                    }
+                                    return super.onConsoleMessage(message)
+                                }
                             }
                             loadUrl(vendor.loginUrl)
                             webView = this
@@ -488,6 +514,22 @@ private fun AccountLoginWebViewDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (loadProgress in 1..99) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "加载中… $loadProgress%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (consoleError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "页面脚本报错：${consoleError ?: ""}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 if (loadError != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

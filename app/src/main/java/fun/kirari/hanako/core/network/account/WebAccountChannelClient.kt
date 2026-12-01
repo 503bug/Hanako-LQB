@@ -3,6 +3,7 @@ package `fun`.kirari.hanako.core.network.account
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import `fun`.kirari.hanako.core.data.account.AccountChannel
@@ -63,6 +64,11 @@ class WebAccountChannelClient(
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = false
+            // 与登录弹窗一致：去掉 wv 标识、不读缓存，避免厂商站给降级页。
+            settings.userAgentString = settings.userAgentString
+                ?.replace("; wv", "")
+                ?.replace(" Version/4.0", "")
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE
             CookieManager.getInstance().setAcceptCookie(true)
             // 厂商登录常在第三方域名（如统一账号域）完成，须放行第三方 Cookie 否则会话立不起来。
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
