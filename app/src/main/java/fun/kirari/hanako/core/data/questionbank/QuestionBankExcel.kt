@@ -33,7 +33,13 @@ data class QuestionBankExcelResult(
 /** 解析失败时抛出的异常（扩展名不支持等）。 */
 class QuestionBankExcelException(message: String) : Exception(message)
 
-private val formatter = DataFormatter()
+/**
+ * 注意：不要在文件顶层直接 new DataFormatter()。
+ * 真机上 DataFormatter 的类初始化（LogManager 等）一旦失败，整个 QuestionBankExcelKt
+ * 会被标记为初始化失败，此后每次访问都只报 NoClassDefFoundError: QuestionBankExcelKt，
+ * 看不到真正缺失的类。lazy 让它在首次使用时才创建，失败时报的就是真实原因。
+ */
+private val formatter by lazy { DataFormatter() }
 
 private fun cellText(cell: Cell?): String {
     if (cell == null) return ""

@@ -47,6 +47,10 @@
 
 # R8 缺失类：POI 的传递依赖（log4j、curvesapi）引用了 Android 上没有的类
 # （OSGi、aQute、java.awt），这些引用在运行时不会走到，加 dontwarn 让 R8 放行。
+# 但 log4j 本身要完整保留：DataFormatter 的类初始化会跑 LogManager，
+# ServiceLoader 找 Provider 是运行时按名加载，R8 静态分析看不到，误删会导致
+# DataFormatter 初始化失败、进而整个题库文件类被标记失败（NoClassDefFoundError）。
+-keep class org.apache.logging.log4j.** { *; }
 -dontwarn aQute.bnd.annotation.**
 -dontwarn org.osgi.framework.**
 -dontwarn org.apache.logging.log4j.**
