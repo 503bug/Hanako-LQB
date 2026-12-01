@@ -368,6 +368,18 @@ private fun AccountLoginWebViewDialog(
                 )
             }.getOrDefault("取不到")
             AppDebugLogStore.i("AccountLogin", "DOM 状态[$tag] ${vendor.displayName}：$info")
+            // 资源加载情况：看 JS/CSS 文件到底回来没有、用了多久、传了多少字节。
+            // 列表里没有某个 JS = 还在等（卡住）；transferSize=0 = 没下下来。
+            val resources = runCatching {
+                view.evalJsSuspend(
+                    "(function(){var rs=performance.getEntriesByType('resource');" +
+                        "var out=[];for(var i=0;i<rs.length;i++){var r=rs[i];" +
+                        "if(r.name.indexOf('.js')<0&&r.name.indexOf('.css')<0)continue;" +
+                        "out.push(r.name.split('/').pop()+':'+Math.round(r.duration)+'ms/'+r.transferSize+'B');}" +
+                        "return 'js/css['+out.length+'] '+out.join(' | ');})()"
+                )
+            }.getOrDefault("取不到")
+            AppDebugLogStore.i("AccountLogin", "资源[$tag] ${vendor.displayName}：$resources")
         }
     }
 
