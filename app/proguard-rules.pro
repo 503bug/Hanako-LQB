@@ -1,0 +1,65 @@
+# Add project specific ProGuard rules here.
+# You can control the set of applied configuration files using the
+# proguardFiles setting in build.gradle.
+#
+# For more details, see
+#   http://developer.android.com/guide/developing/tools/proguard.html
+
+# If your project uses WebView with JS, uncomment the following
+# and specify the fully qualified class name to the JavaScript interface
+# class:
+#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
+#   public *;
+#}
+
+# Uncomment this to preserve the line number information for
+# debugging stack traces.
+#-keepattributes SourceFile,LineNumberTable
+
+# If you keep the line number information, uncomment this to
+# hide the original source file name.
+#-renamesourcefileattribute SourceFile
+
+# Compose and Kotlin serialization rely on generated/metadata-driven code.
+-keepattributes KotlinMetadata,InnerClasses,EnclosingMethod,Signature
+-keep class kotlinx.serialization.** { *; }
+-keep class **$$serializer { *; }
+
+# Preserve Android Log calls in release builds for remote troubleshooting.
+-keep class android.util.Log { *; }
+
+# JLaTeXMath relies on reflection for environment/macro dispatch (matrix, bmatrix, etc.).
+-keep class org.scilab.forge.jlatexmath.** { *; }
+-keep class ru.noties.jlatexmath.** { *; }
+
+# Shizuku user service is instantiated out-of-process and must keep stable names.
+-keep class fun.kirari.hanako.platform.capture.shizuku.ShizukuShellService {
+    public <init>();
+    public *;
+}
+-keep class fun.kirari.hanako.platform.capture.shizuku.IShizukuShellService { *; }
+-keep class fun.kirari.hanako.platform.capture.shizuku.IShizukuShellService$Stub { *; }
+-keep class fun.kirari.hanako.platform.capture.shizuku.IShizukuShellService$Stub$Proxy { *; }
+
+# LSPosed HiddenApiBypass - relies on Unsafe and reflection, must not be obfuscated
+-keep class org.lsposed.hiddenapibypass.** { *; }
+-dontwarn org.lsposed.hiddenapibypass.**
+
+# R8 缺失类：POI 的传递依赖（log4j、curvesapi）引用了 Android 上没有的类
+# （OSGi、aQute、java.awt），这些引用在运行时不会走到，加 dontwarn 让 R8 放行。
+-dontwarn aQute.bnd.annotation.**
+-dontwarn org.osgi.framework.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn com.graphbuilder.**
+-dontwarn java.awt.**
+
+# Apache POI (本地题库 Excel 导入/模板导出) - XML 解析与反射较多，保留核心类。
+-keep class org.apache.poi.** { *; }
+-keep class org.apache.xmlbeans.** { *; }
+-keep class schemasMicrosoftComOfficeOffice.** { *; }
+-keep class org.openxmlformats.schemas.** { *; }
+-dontwarn org.apache.poi.**
+-dontwarn org.apache.xmlbeans.**
+-dontwarn org.openxmlformats.**
+-dontwarn org.apache.commons.compress.**
+-dontwarn com.zaxxer.sparsebitset.**
