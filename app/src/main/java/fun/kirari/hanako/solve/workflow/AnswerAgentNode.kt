@@ -51,12 +51,20 @@ internal class AnswerAgentNode(
         } else {
             emptyList()
         }
+        // 文档知识库：召回的资料放在用户提示词最前面，优先依据资料作答。
+        val documentContext = input.documentContext?.trim().orEmpty()
+        val userPrompt = if (documentContext.isNotBlank()) {
+            "以下是与本题相关的资料内容（来自用户上传的文档），请优先依据这些资料作答；" +
+                "资料中没有的内容再按你的知识回答：\n$documentContext\n\n$basePrompt"
+        } else {
+            basePrompt
+        }
         // 联网搜索已下架：作答固定单次流式直出，不再走工具循环。
         val answer = collectTextStream(
             provider = provider,
             model = model,
             systemPrompt = assistantPrompt,
-            userPrompt = basePrompt,
+            userPrompt = userPrompt,
             imagesBase64 = imagesBase64,
             firstDeltaTimeoutMillis = models.firstDeltaTimeoutMillis,
             trustAllHttpsCertificates = models.trustAllHttpsCertificates,

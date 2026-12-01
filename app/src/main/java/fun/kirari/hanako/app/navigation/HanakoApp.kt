@@ -548,6 +548,9 @@ fun HanakoApp(viewModel: AppViewModel) {
                     composable(ROUTE_SETTINGS_QUESTION_BANK) {
                         val questionBankStats by viewModel.questionBankStats.collectAsState()
                         val questionBankMessage by viewModel.questionBankMessage.collectAsState()
+                        val documentKnowledgeDocuments by viewModel.documentKnowledgeDocuments.collectAsState()
+                        val documentKnowledgeStats by viewModel.documentKnowledgeStats.collectAsState()
+                        val documentKnowledgeMessage by viewModel.documentKnowledgeMessage.collectAsState()
                         QuestionBankSettingsScreen(
                             enabled = settings.questionBankEnabled,
                             stats = questionBankStats,
@@ -558,7 +561,14 @@ fun HanakoApp(viewModel: AppViewModel) {
                             onExportTemplateFallback = viewModel::shareQuestionBankTemplate,
                             onExportTemplateCancelled = viewModel::noteQuestionBankExportCancelled,
                             onClear = viewModel::clearQuestionBank,
-                            onConsumeMessage = viewModel::consumeQuestionBankMessage
+                            onConsumeMessage = viewModel::consumeQuestionBankMessage,
+                            documents = documentKnowledgeDocuments,
+                            documentStats = documentKnowledgeStats,
+                            documentMessage = documentKnowledgeMessage,
+                            onImportDocument = viewModel::importDocumentKnowledge,
+                            onDeleteDocument = viewModel::deleteDocumentKnowledge,
+                            onClearDocuments = viewModel::clearDocumentKnowledge,
+                            onConsumeDocumentMessage = viewModel::consumeDocumentKnowledgeMessage
                         )
                     }
                     composable(ROUTE_SETTINGS_ACCOUNT) {

@@ -2,6 +2,7 @@ package `fun`.kirari.hanako.solve.runtime
 
 import android.content.Context
 import `fun`.kirari.hanako.core.data.SettingsRepository
+import `fun`.kirari.hanako.core.data.document.DocumentRepository
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
 import `fun`.kirari.hanako.core.network.UnifiedLLMClient
@@ -21,6 +22,7 @@ internal class WorkflowContainer(
     unifiedLLMClient: UnifiedLLMClient,
     localOcrManager: LocalOcrManager,
     questionBankRepository: QuestionBankRepository? = null,
+    documentRepository: DocumentRepository? = null,
     accountChannelClient: AccountChannelClient? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -33,6 +35,7 @@ internal class WorkflowContainer(
         pipeline = pipeline,
         questionBankRepository = questionBankRepository,
         questionBankEnabledProvider = { settingsRepository.read().questionBankEnabled },
+        documentRepository = documentRepository,
         accountChannelClient = accountChannelClient,
         accountChannelSettingsProvider = { settingsRepository.read().accountChannels }
     )

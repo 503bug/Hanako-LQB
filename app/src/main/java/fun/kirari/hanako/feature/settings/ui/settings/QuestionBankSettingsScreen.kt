@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import `fun`.kirari.hanako.core.data.document.DocumentEntry
+import `fun`.kirari.hanako.core.data.document.DocumentStats
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
 
 /**
@@ -30,7 +32,14 @@ fun QuestionBankSettingsScreen(
     onExportTemplateFallback: () -> Unit,
     onExportTemplateCancelled: () -> Unit,
     onClear: () -> Unit,
-    onConsumeMessage: () -> Unit
+    onConsumeMessage: () -> Unit,
+    documents: List<DocumentEntry>,
+    documentStats: DocumentStats,
+    documentMessage: String?,
+    onImportDocument: (Uri) -> Unit,
+    onDeleteDocument: (String) -> Unit,
+    onClearDocuments: () -> Unit,
+    onConsumeDocumentMessage: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -49,6 +58,17 @@ fun QuestionBankSettingsScreen(
                 onExportTemplateCancelled = onExportTemplateCancelled,
                 onClear = onClear,
                 onConsumeMessage = onConsumeMessage
+            )
+        }
+        item {
+            DocumentKnowledgeCard(
+                documents = documents,
+                stats = documentStats,
+                lastMessage = documentMessage,
+                onImportDocument = onImportDocument,
+                onDeleteDocument = onDeleteDocument,
+                onClear = onClearDocuments,
+                onConsumeMessage = onConsumeDocumentMessage
             )
         }
         item { Spacer(modifier = Modifier.height(80.dp)) }

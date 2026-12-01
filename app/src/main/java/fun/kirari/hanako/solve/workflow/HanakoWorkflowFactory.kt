@@ -13,6 +13,8 @@ import `fun`.kirari.hanako.core.model.latestAnswerText
 import `fun`.kirari.hanako.core.data.account.AccountChannel
 import `fun`.kirari.hanako.core.data.account.AccountChannelSettings
 import `fun`.kirari.hanako.core.data.account.selectedAccountChannel
+import `fun`.kirari.hanako.core.data.document.DocumentRepository
+import `fun`.kirari.hanako.core.data.document.formatDocumentContext
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankHit
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.core.debug.AppDebugLogStore
@@ -35,6 +37,8 @@ internal class HanakoWorkflowFactory(
     private val questionBankRepository: QuestionBankRepository? = null,
     /** 本地题库总开关（AppSettings.questionBankEnabled），未提供时默认开启。 */
     private val questionBankEnabledProvider: (suspend () -> Boolean)? = null,
+    /** 文档知识库（未提供或未上传文档时不走文档召回）。 */
+    private val documentRepository: DocumentRepository? = null,
     /** 账号通道客户端（未提供时不走账号通道）。 */
     private val accountChannelClient: AccountChannelClient? = null,
     /** 账号通道设置（AppSettings.accountChannels），未提供时默认关闭。 */
@@ -129,6 +133,24 @@ internal class HanakoWorkflowFactory(
         if (questionBankEnabledProvider?.invoke() == false) return null
         val repository = questionBankRepository ?: return null
         return repository.find(text)
+    }
+
+    /**
+     * 文档知识库检索：用 OCR 文本或语音转写文本按关键词召回相关段落，
+     * 拼成给模型的参考资料；没上传文档、没命中时返回 null。
+     * 视觉模式（MULTIMODAL_DIRECT）无文本时跳过，不做额外 OCR。
+     */
+    private suspend fun lookupDocumentContext(queryText: String?): String? {
+        val text = queryText?.trim().orEmpty()
+        if (text.isBlank()) return null
+        val repository = documentRepository ?: return null
+        val hits = runCatching { repository.findRelevant(text) }.getOrNull().orEmpty()
+        if (hits.isEmpty()) return null
+        AppDebugLogStore.i(
+            "HanakoWorkflow",
+            "文档知识库命中 ${hits.size} 段（${hits.sumOf { it.chunk.text.length }} 字）"
+        )
+        return formatDocumentContext(hits)
     }
 
     /** 本地命中时自动模式的动作：选择题（答案是选项字母/对错）上球，否则写剪贴板。 */
@@ -275,6 +297,16 @@ internal class HanakoWorkflowFactory(
             onAnswerDelta(bankAnswer)
             return bankAnswerOutput(bankHit, capturedImages, ocrOutput, ctx)
         }
+        // 文档知识库：题库没命中时，按关键词召回相关段落，随提示词一起发给模型。
+        val documentContext = lookupDocumentContext(bankQuery)
+        if (!documentContext.isNullOrBlank()) {
+            onProgressEvent(
+                ProcessingEvent(
+                    title = "文档知识库已引用",
+                    detail = "已把相关资料（${documentContext.length} 字）发给模型参考"
+                )
+            )
+        }
         val answerNode = AnswerAgentNode(
             unifiedClient = unifiedClient,
             onAnswerDelta = onAnswerDelta
@@ -285,7 +317,8 @@ internal class HanakoWorkflowFactory(
                 capturedImages = capturedImages,
                 models = models,
                 ocrOutput = ocrOutput,
-                audioTranscript = audioTranscript
+                audioTranscript = audioTranscript,
+                documentContext = documentContext
             ),
             ctx
         )

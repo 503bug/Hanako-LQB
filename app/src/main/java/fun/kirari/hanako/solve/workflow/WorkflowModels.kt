@@ -28,7 +28,9 @@ internal data class AnswerNodeInput(
     val models: ProcessingPipeline.ResolvedModels,
     val ocrOutput: OcrNodeOutput?,
     /** 语音模式下已经转写好的文本；null 表示这次没有语音输入。 */
-    val audioTranscript: String? = null
+    val audioTranscript: String? = null,
+    /** 文档知识库召回的参考资料（已标来源文档名）；null 表示本次没有引用文档。 */
+    val documentContext: String? = null
 )
 
 internal data class AnswerNodeOutput(

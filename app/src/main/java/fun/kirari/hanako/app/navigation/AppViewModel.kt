@@ -2,11 +2,14 @@ package `fun`.kirari.hanako.app.navigation
 
 import `fun`.kirari.hanako.feature.settings.presentation.AccountChannelController
 import `fun`.kirari.hanako.feature.settings.presentation.ConnectionTestManager
+import `fun`.kirari.hanako.feature.settings.presentation.DocumentKnowledgeController
 import `fun`.kirari.hanako.feature.settings.presentation.QuestionBankController
 import `fun`.kirari.hanako.core.data.account.AccountChannelSettings
 import `fun`.kirari.hanako.core.data.account.AccountVendor
 import `fun`.kirari.hanako.core.data.account.ConnectivityTestResult
 import `fun`.kirari.hanako.core.data.account.DetectedVendor
+import `fun`.kirari.hanako.core.data.document.DocumentEntry
+import `fun`.kirari.hanako.core.data.document.DocumentStats
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
 import `fun`.kirari.hanako.feature.settings.presentation.ModelDetectionState
 import `fun`.kirari.hanako.feature.settings.presentation.ProviderRuntimeController
@@ -143,6 +146,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeQuestionBankMessage() {
         questionBankController.consumeMessage()
+    }
+
+    // 文档知识库（手册、规范等文档上传 / 删除 / 统计）。
+    private val documentKnowledgeController = DocumentKnowledgeController(
+        scope = viewModelScope,
+        appContext = application,
+        repository = container.documentRepository
+    )
+    val documentKnowledgeDocuments: StateFlow<List<DocumentEntry>> =
+        documentKnowledgeController.documents
+    val documentKnowledgeStats: StateFlow<DocumentStats> = documentKnowledgeController.stats
+    val documentKnowledgeMessage: StateFlow<String?> = documentKnowledgeController.lastMessage
+
+    fun importDocumentKnowledge(uri: Uri) {
+        documentKnowledgeController.importDocument(uri)
+    }
+
+    fun deleteDocumentKnowledge(id: String) {
+        documentKnowledgeController.deleteDocument(id)
+    }
+
+    fun clearDocumentKnowledge() {
+        documentKnowledgeController.clear()
+    }
+
+    fun consumeDocumentKnowledgeMessage() {
+        documentKnowledgeController.consumeMessage()
     }
 
     // 账号登录（无 API Key 时用 App 账号答题）。

@@ -74,3 +74,12 @@
 -dontwarn org.openxmlformats.**
 -dontwarn org.apache.commons.compress.**
 -dontwarn com.zaxxer.sparsebitset.**
+
+# 文档知识库：PDFBox Android 版（tom-roush）与旧版 Word（poi-scratchpad）。
+# PDFBox 用反射与 ServiceLoader 找字体/解析器，R8 静态分析看不到，整体保留。
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+-keep class com.tom_roush.harmony.** { *; }
+-keep class fun.kirari.hanako.core.data.document.** { *; }
+-dontwarn com.tom_roush.**
+-dontwarn org.apache.poi.hwpf.**

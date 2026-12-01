@@ -187,6 +187,8 @@ dependencies {
     implementation(libs.shizuku.provider)
     implementation(libs.hiddenapibypass)
     implementation(libs.poi.ooxml)
+    implementation(libs.poi.scratchpad)
+    implementation(libs.pdfbox.android)
     "fullImplementation"(libs.mlkit.text.recognition.chinese)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)
