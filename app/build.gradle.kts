@@ -151,6 +151,10 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // BouncyCastle 的后量子密码（PQC）参数表：Picnic/SIKE 算法用的 .properties，
+            // 只有实例化那些算法时才加载，App 从不用（PDFBox 只用它的 ASN.1 与常规加解密）。
+            // 约 4MB，直接从包里排除。
+            excludes += "org/bouncycastle/pqc/**"
         }
     }
 }
