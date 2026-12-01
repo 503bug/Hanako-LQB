@@ -6,6 +6,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.data.account.AccountChannel
 import `fun`.kirari.hanako.core.data.account.AccountChannelDetector
 import `fun`.kirari.hanako.core.data.account.AccountVendor
@@ -95,7 +96,7 @@ class WebAccountChannelClient(
     private suspend fun loadUrlAndWait(url: String, timeoutMillis: Long = 30_000L): Boolean {
         val view = ensureWebView()
         return withContext(Dispatchers.Main) {
-            withTimeoutOrNull(timeoutMillis) {
+            val loaded = withTimeoutOrNull(timeoutMillis) {
                 suspendCancellableCoroutine { cont ->
                     view.webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, url: String) {
@@ -111,6 +112,12 @@ class WebAccountChannelClient(
                     view.loadUrl(url)
                 }
             } ?: false
+            if (loaded) {
+                AppDebugLogStore.i("AccountChannel", "页面加载完成 $url")
+            } else {
+                AppDebugLogStore.e("AccountChannel", "页面加载超时 ${timeoutMillis}ms $url")
+            }
+            loaded
         }
     }
 
@@ -160,6 +167,12 @@ class WebAccountChannelClient(
             label = "对话页可达且处于登录态",
             passed = pageOk,
             detail = pageDetail
+        )
+        AppDebugLogStore.i(
+            "AccountChannel",
+            "连通性测试 ${vendor.displayName}：" + steps.joinToString("；") {
+                "${it.label}=${if (it.passed) "通过" else "失败"}"
+            }
         )
         return ConnectivityTestResult(
             channelId = channel.id,

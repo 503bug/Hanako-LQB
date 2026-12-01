@@ -2,6 +2,7 @@ package `fun`.kirari.hanako.feature.settings.presentation
 
 import `fun`.kirari.hanako.core.data.AppSettings
 import `fun`.kirari.hanako.core.data.ModelProviderConfig
+import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.network.ProviderModelsApi
 import `fun`.kirari.llm.core.RemoteModelOption
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,18 @@ internal class ProviderRuntimeController(
                 providerModelsApi.testConnection(provider, trustAll)
             }
             if (!isActive) return@launch
+            result.fold(
+                onSuccess = { testResult ->
+                    if (testResult.success) {
+                        AppDebugLogStore.i("ProviderTest", "连通性测试通过 ${provider.id} ${testResult.latencyMs}ms")
+                    } else {
+                        AppDebugLogStore.e("ProviderTest", "连通性测试失败 ${provider.id}：${testResult.errorMessage}")
+                    }
+                },
+                onFailure = { error ->
+                    AppDebugLogStore.e("ProviderTest", "连通性测试异常 ${provider.id}", error)
+                }
+            )
             connectionTestManager.setState(
                 providerId,
                 result.fold(
@@ -102,6 +115,7 @@ internal class ProviderRuntimeController(
     fun detectProviderModels(provider: ModelProviderConfig) {
         val providerId = provider.id
         if (provider.apiKey.isBlank() || provider.baseUrl.isBlank()) {
+            AppDebugLogStore.i("ProviderTest", "检测模型跳过 $providerId：未填 API Key 或 Base URL")
             _detectionStates.update {
                 it + (providerId to ModelDetectionState(
                     status = ModelDetectionStatus.FAILED,
@@ -122,6 +136,7 @@ internal class ProviderRuntimeController(
             if (!isActive) return@launch
             result.fold(
                 onSuccess = { models ->
+                    AppDebugLogStore.i("ProviderTest", "检测到 ${models.size} 个模型 $providerId")
                     _detectedModels.update { it + (providerId to models) }
                     _detectionStates.update {
                         it + (providerId to ModelDetectionState(
@@ -131,6 +146,7 @@ internal class ProviderRuntimeController(
                     }
                 },
                 onFailure = { error ->
+                    AppDebugLogStore.e("ProviderTest", "检测模型失败 $providerId", error)
                     _detectionStates.update {
                         it + (providerId to ModelDetectionState(
                             status = ModelDetectionStatus.FAILED,

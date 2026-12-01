@@ -11,6 +11,7 @@ import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
 import `fun`.kirari.hanako.core.data.questionbank.parseQuestionBankExcel
 import `fun`.kirari.hanako.core.data.questionbank.writeQuestionBankTemplate
+import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,10 +81,15 @@ internal class QuestionBankController(
                     replaced = replace
                 )
             }.onFailure { error ->
+                AppDebugLogStore.e("QuestionBank", "导入失败", error)
                 _lastMessage.value = "导入失败（${error::class.simpleName}）：${error.message ?: "未知错误"}"
             }.getOrNull()
             if (result != null) {
                 _stats.value = repository.stats()
+                AppDebugLogStore.i(
+                    "QuestionBank",
+                    "已导入 ${result.importedCount} 条（${result.fileName}），失败 ${result.errorRows.size} 行"
+                )
                 val errorNote = if (result.errorRows.isNotEmpty()) {
                     "，${result.errorRows.size} 行解析失败（行号：${result.errorRows.joinToString("、")}）"
                 } else ""
@@ -103,7 +109,9 @@ internal class QuestionBankController(
                     } ?: throw QuestionBankExcelException("打不开这个保存位置")
                 }
                 _lastMessage.value = "模板已导出"
+                AppDebugLogStore.i("QuestionBank", "模板已导出")
             }.onFailure { error ->
+                AppDebugLogStore.e("QuestionBank", "导出模板失败", error)
                 _lastMessage.value = "导出模板失败（${error::class.simpleName}）：${error.message ?: "未知错误"}"
             }
         }
@@ -123,6 +131,7 @@ internal class QuestionBankController(
                 file
             )
         }.onFailure { error ->
+            AppDebugLogStore.e("QuestionBank", "导出模板（分享兜底）失败", error)
             _lastMessage.value = "导出模板失败（${error::class.simpleName}）：${error.message ?: "未知错误"}"
         }.getOrNull()
     }

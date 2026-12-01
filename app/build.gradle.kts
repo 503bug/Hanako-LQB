@@ -99,6 +99,8 @@ android {
         debug {
             // 成品 debug 包也做瘦身，和 release 用同一套混淆/瘦身规则
             // （R8 可能误删反射调用的代码，装机后先完整试一遍：作答、转写、题库、账号通道）。
+            // debug 包默认开调试日志：设置 → 调试日志里能看到关键流程与报错，方便定位问题。
+            buildConfigField("boolean", "SHOW_DEBUG_LOGS", "true")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

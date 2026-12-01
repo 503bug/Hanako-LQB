@@ -11,6 +11,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -405,12 +406,15 @@ private fun AccountLoginWebViewDialog(
                                     loadError = null
                                     consoleError = null
                                     loadProgress = 0
+                                    AppDebugLogStore.i("AccountLogin", "开始加载 ${vendor.displayName} $url")
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String) {
+                                    AppDebugLogStore.i("AccountLogin", "加载完成 ${vendor.displayName} $url")
                                     checkLogin { loggedIn ->
                                         if (loggedIn && !loginDetected) {
                                             loginDetected = true
+                                            AppDebugLogStore.i("AccountLogin", "检测到已登录 ${vendor.displayName}")
                                             onLoggedIn()
                                         }
                                     }
@@ -420,7 +424,11 @@ private fun AccountLoginWebViewDialog(
                                 // （doubao:// 等），WebView 打不开会直接白屏，拦下来留在网页上。
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                     val scheme = request.url.scheme?.lowercase()
-                                    return scheme != "http" && scheme != "https"
+                                    val blocked = scheme != "http" && scheme != "https"
+                                    if (blocked) {
+                                        AppDebugLogStore.i("AccountLogin", "拦截非 http(s) 跳转 ${vendor.displayName} ${request.url}")
+                                    }
+                                    return blocked
                                 }
 
                                 // 主页面加载失败时别静默白屏：把错误打出来，方便定位。
@@ -431,6 +439,10 @@ private fun AccountLoginWebViewDialog(
                                 ) {
                                     if (request.isForMainFrame) {
                                         loadError = "页面加载失败：${error.errorCode} ${error.description}"
+                                        AppDebugLogStore.e(
+                                            "AccountLogin",
+                                            "页面加载失败 ${vendor.displayName} ${error.errorCode} ${error.description} ${request.url}"
+                                        )
                                     }
                                 }
 
@@ -442,6 +454,7 @@ private fun AccountLoginWebViewDialog(
                                     failingUrl: String
                                 ) {
                                     loadError = "页面加载失败：$errorCode $description"
+                                    AppDebugLogStore.e("AccountLogin", "页面加载失败 ${vendor.displayName} $errorCode $description $failingUrl")
                                 }
 
                                 override fun onReceivedHttpError(
@@ -451,6 +464,10 @@ private fun AccountLoginWebViewDialog(
                                 ) {
                                     if (request.isForMainFrame && errorResponse.statusCode >= 400) {
                                         loadError = "页面加载失败：HTTP ${errorResponse.statusCode}"
+                                        AppDebugLogStore.e(
+                                            "AccountLogin",
+                                            "页面 HTTP 错误 ${vendor.displayName} ${errorResponse.statusCode} ${request.url}"
+                                        )
                                     }
                                 }
                             }
@@ -499,6 +516,7 @@ private fun AccountLoginWebViewDialog(
                                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                                     if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
                                         consoleError = message.message()
+                                        AppDebugLogStore.e("AccountLogin", "页面脚本报错 ${vendor.displayName}：${message.message()}")
                                     }
                                     return super.onConsoleMessage(message)
                                 }
