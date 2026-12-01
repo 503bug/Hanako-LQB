@@ -19,7 +19,6 @@ import `fun`.kirari.hanako.feature.home.presentation.LocalScrollToTopController
 import `fun`.kirari.hanako.feature.home.presentation.rememberScrollToTopController
 import `fun`.kirari.hanako.feature.settings.ui.provider.ProviderDetailScreen
 import `fun`.kirari.hanako.feature.settings.ui.provider.ProviderSettingsScreen
-import `fun`.kirari.hanako.feature.settings.ui.settings.AccountChannelSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.settings.MoreSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.settings.QuestionBankSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.settings.SettingsMenuScreen
@@ -345,7 +344,6 @@ fun HanakoApp(viewModel: AppViewModel) {
                                     onNavigateProvider = { navController.navigate(ROUTE_SETTINGS_PROVIDER) },
                                     onNavigateModel = { navController.navigate(ROUTE_SETTINGS_MODEL) },
                                     onNavigateQuestionBank = { navController.navigate(ROUTE_SETTINGS_QUESTION_BANK) },
-                                    onNavigateAccount = { navController.navigate(ROUTE_SETTINGS_ACCOUNT) },
                                     onNavigateAssistant = { navController.navigate(ROUTE_SETTINGS_ASSISTANT) },
                                     onNavigateMore = { navController.navigate(ROUTE_SETTINGS_MORE) },
                                     onNavigateDebugLogs = { navController.navigate(ROUTE_SETTINGS_DEBUG_LOGS) }
@@ -569,29 +567,6 @@ fun HanakoApp(viewModel: AppViewModel) {
                             onDeleteDocument = viewModel::deleteDocumentKnowledge,
                             onClearDocuments = viewModel::clearDocumentKnowledge,
                             onConsumeDocumentMessage = viewModel::consumeDocumentKnowledgeMessage
-                        )
-                    }
-                    composable(ROUTE_SETTINGS_ACCOUNT) {
-                        val accountSettings by viewModel.accountChannelSettings.collectAsState()
-                        val accountDetected by viewModel.accountDetectedVendors.collectAsState()
-                        val accountTestResult by viewModel.accountTestResult.collectAsState()
-                        val accountTesting by viewModel.accountTesting.collectAsState()
-                        val accountMessage by viewModel.accountMessage.collectAsState()
-                        AccountChannelSettingsScreen(
-                            settings = accountSettings,
-                            detected = accountDetected,
-                            testResult = accountTestResult,
-                            testing = accountTesting,
-                            lastMessage = accountMessage,
-                            onRefreshDetection = viewModel::refreshAccountDetection,
-                            onAddChannel = viewModel::addAccountChannel,
-                            onRemoveChannel = viewModel::removeAccountChannel,
-                            onSelectChannel = viewModel::selectAccountChannel,
-                            onSetEnabled = viewModel::setAccountChannelsEnabled,
-                            onSetPrefer = viewModel::setPreferAccountChannel,
-                            onMarkLoggedIn = viewModel::markAccountChannelLoggedIn,
-                            onTestConnectivity = viewModel::testAccountConnectivity,
-                            onConsumeMessage = viewModel::consumeAccountMessage
                         )
                     }
                     composable(ROUTE_SETTINGS_ASSISTANT) {

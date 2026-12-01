@@ -1,13 +1,8 @@
 package `fun`.kirari.hanako.app.navigation
 
-import `fun`.kirari.hanako.feature.settings.presentation.AccountChannelController
 import `fun`.kirari.hanako.feature.settings.presentation.ConnectionTestManager
 import `fun`.kirari.hanako.feature.settings.presentation.DocumentKnowledgeController
 import `fun`.kirari.hanako.feature.settings.presentation.QuestionBankController
-import `fun`.kirari.hanako.core.data.account.AccountChannelSettings
-import `fun`.kirari.hanako.core.data.account.AccountVendor
-import `fun`.kirari.hanako.core.data.account.ConnectivityTestResult
-import `fun`.kirari.hanako.core.data.account.DetectedVendor
 import `fun`.kirari.hanako.core.data.document.DocumentEntry
 import `fun`.kirari.hanako.core.data.document.DocumentStats
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
@@ -173,55 +168,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeDocumentKnowledgeMessage() {
         documentKnowledgeController.consumeMessage()
-    }
-
-    // 账号登录（无 API Key 时用 App 账号答题）。
-    private val accountChannelController = AccountChannelController(
-        scope = viewModelScope,
-        appContext = application,
-        repository = repository,
-        client = container.accountChannelClient
-    )
-    val accountChannelSettings: StateFlow<AccountChannelSettings> = accountChannelController.settings
-    val accountDetectedVendors: StateFlow<List<DetectedVendor>> = accountChannelController.detected
-    val accountTestResult: StateFlow<ConnectivityTestResult?> = accountChannelController.testResult
-    val accountTesting: StateFlow<Boolean> = accountChannelController.testing
-    val accountMessage: StateFlow<String?> = accountChannelController.lastMessage
-
-    fun refreshAccountDetection() {
-        accountChannelController.refreshDetection()
-    }
-
-    fun addAccountChannel(vendor: AccountVendor) {
-        accountChannelController.addChannel(vendor)
-    }
-
-    fun removeAccountChannel(channelId: String) {
-        accountChannelController.removeChannel(channelId)
-    }
-
-    fun selectAccountChannel(channelId: String) {
-        accountChannelController.selectChannel(channelId)
-    }
-
-    fun setAccountChannelsEnabled(enabled: Boolean) {
-        accountChannelController.setEnabled(enabled)
-    }
-
-    fun setPreferAccountChannel(prefer: Boolean) {
-        accountChannelController.setPreferAccountChannel(prefer)
-    }
-
-    fun markAccountChannelLoggedIn(channelId: String, loggedIn: Boolean) {
-        accountChannelController.markLoggedIn(channelId, loggedIn)
-    }
-
-    fun testAccountConnectivity(channelId: String) {
-        accountChannelController.testConnectivity(channelId)
-    }
-
-    fun consumeAccountMessage() {
-        accountChannelController.consumeMessage()
     }
 
     init {

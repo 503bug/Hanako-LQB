@@ -1,6 +1,5 @@
 package `fun`.kirari.hanako.core.data
 
-import `fun`.kirari.hanako.core.data.account.AccountChannelSettings
 import `fun`.kirari.hanako.core.model.ProcessingResult
 import `fun`.kirari.hanako.core.model.ProcessingRoute
 import `fun`.kirari.hanako.core.model.withStableAnswerVersionIds
@@ -201,8 +200,6 @@ data class AppSettings(
     val transcription: TranscriptionSettings = TranscriptionSettings(),
     /** 本地题库总开关：关闭后作答链路跳过本地检索，直接走 LLM。 */
     val questionBankEnabled: Boolean = true,
-    /** 账号通道（无 API Key 时用 App 账号答题）。 */
-    val accountChannels: AccountChannelSettings = AccountChannelSettings(),
     val lastResult: ProcessingResult? = null,
     val history: List<ProcessingResult> = emptyList(),
     val historyGroups: List<HistoryGroup> = emptyList(),

@@ -9,7 +9,6 @@ import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
 import `fun`.kirari.hanako.core.network.NetworkClientProvider
 import `fun`.kirari.hanako.core.network.ProviderModelsApi
 import `fun`.kirari.hanako.core.network.UnifiedLLMClient
-import `fun`.kirari.hanako.core.network.account.WebAccountChannelClient
 import `fun`.kirari.hanako.core.network.update.AppUpdateApi
 import `fun`.kirari.hanako.solve.runtime.WorkflowContainer
 
@@ -28,15 +27,12 @@ internal class AppContainer(appContext: Context) {
     val questionBankRepository = QuestionBankRepository(appContext)
     /** 文档知识库：用户上传的手册、规范等文档，切段后存本地，答题时按关键词召回。 */
     val documentRepository = DocumentRepository(appContext)
-    /** 账号通道客户端：本进程后台 WebView 会话，不启动外部 Activity。 */
-    val accountChannelClient = WebAccountChannelClient(appContext)
     val workflow = WorkflowContainer(
         appContext = appContext,
         settingsRepository = settingsRepository,
         unifiedLLMClient = unifiedLLMClient,
         localOcrManager = localOcrManager,
         questionBankRepository = questionBankRepository,
-        documentRepository = documentRepository,
-        accountChannelClient = accountChannelClient
+        documentRepository = documentRepository
     )
 }

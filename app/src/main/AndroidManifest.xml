@@ -13,20 +13,6 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
-    <!-- 账号通道检测：Android 11+ 包可见性，没有 queries 声明时 getPackageInfo 查不到这些 App -->
-    <queries>
-        <package android:name="com.larus.nova" />
-        <package android:name="com.moonshot.kimi" />
-        <package android:name="com.deepseek.chat" />
-        <package android:name="com.tencent.hunyuan" />
-        <package android:name="com.openai.chatgpt" />
-        <package android:name="com.baidu.newapp" />
-        <package android:name="com.aliyun.tongyi" />
-        <package android:name="com.zhipuai.qingyan" />
-        <package android:name="com.iflytek.spark" />
-        <package android:name="com.metaso" />
-    </queries>
-
     <application
         android:name=".app.HanakoApplication"
         android:allowBackup="true"

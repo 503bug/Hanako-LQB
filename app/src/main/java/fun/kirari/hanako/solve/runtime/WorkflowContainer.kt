@@ -6,7 +6,6 @@ import `fun`.kirari.hanako.core.data.document.DocumentRepository
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
 import `fun`.kirari.hanako.core.network.UnifiedLLMClient
-import `fun`.kirari.hanako.core.network.account.AccountChannelClient
 import `fun`.kirari.hanako.solve.workflow.ProcessingPipeline
 import `fun`.kirari.hanako.solve.workflow.ConversationWorkflow
 import `fun`.kirari.hanako.solve.workflow.HanakoWorkflowFactory
@@ -22,8 +21,7 @@ internal class WorkflowContainer(
     unifiedLLMClient: UnifiedLLMClient,
     localOcrManager: LocalOcrManager,
     questionBankRepository: QuestionBankRepository? = null,
-    documentRepository: DocumentRepository? = null,
-    accountChannelClient: AccountChannelClient? = null
+    documentRepository: DocumentRepository? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val historyRepository = SettingsWorkflowHistoryRepository(settingsRepository)
@@ -35,9 +33,7 @@ internal class WorkflowContainer(
         pipeline = pipeline,
         questionBankRepository = questionBankRepository,
         questionBankEnabledProvider = { settingsRepository.read().questionBankEnabled },
-        documentRepository = documentRepository,
-        accountChannelClient = accountChannelClient,
-        accountChannelSettingsProvider = { settingsRepository.read().accountChannels }
+        documentRepository = documentRepository
     )
     private val conversationWorkflow = ConversationWorkflow(
         unifiedClient = unifiedLLMClient,

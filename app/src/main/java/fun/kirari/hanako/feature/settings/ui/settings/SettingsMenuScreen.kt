@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Memory
@@ -36,7 +35,6 @@ fun SettingsMenuScreen(
     onNavigateProvider: () -> Unit,
     onNavigateModel: () -> Unit,
     onNavigateQuestionBank: () -> Unit,
-    onNavigateAccount: () -> Unit,
     onNavigateAssistant: () -> Unit,
     onNavigateMore: () -> Unit,
     onNavigateDebugLogs: () -> Unit
@@ -68,14 +66,6 @@ fun SettingsMenuScreen(
                 subtitle = "导入 Excel 题库，检索题目答案时本地优先",
                 icon = Icons.Default.MenuBook,
                 onClick = onNavigateQuestionBank
-            )
-        }
-        item {
-            SettingsEntryCard(
-                title = "账号登录",
-                subtitle = "无 API Key 时用 App 账号答题，需保持对应 App 在后台运行",
-                icon = Icons.Default.AccountCircle,
-                onClick = onNavigateAccount
             )
         }
         item {

@@ -10,16 +10,12 @@ import `fun`.kirari.hanako.core.model.ProcessingResult
 import `fun`.kirari.hanako.core.model.ProcessingRoute
 import `fun`.kirari.hanako.core.model.ProcessingStatus
 import `fun`.kirari.hanako.core.model.latestAnswerText
-import `fun`.kirari.hanako.core.data.account.AccountChannel
-import `fun`.kirari.hanako.core.data.account.AccountChannelSettings
-import `fun`.kirari.hanako.core.data.account.selectedAccountChannel
 import `fun`.kirari.hanako.core.data.document.DocumentRepository
 import `fun`.kirari.hanako.core.data.document.formatDocumentContext
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankHit
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.network.UnifiedLLMClient
-import `fun`.kirari.hanako.core.network.account.AccountChannelClient
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
 import `fun`.kirari.hanako.solve.model.AutomationResult
 import `fun`.kirari.hanako.solve.model.bubbleLettersAction
@@ -38,52 +34,9 @@ internal class HanakoWorkflowFactory(
     /** 本地题库总开关（AppSettings.questionBankEnabled），未提供时默认开启。 */
     private val questionBankEnabledProvider: (suspend () -> Boolean)? = null,
     /** 文档知识库（未提供或未上传文档时不走文档召回）。 */
-    private val documentRepository: DocumentRepository? = null,
-    /** 账号通道客户端（未提供时不走账号通道）。 */
-    private val accountChannelClient: AccountChannelClient? = null,
-    /** 账号通道设置（AppSettings.accountChannels），未提供时默认关闭。 */
-    private val accountChannelSettingsProvider: (suspend () -> AccountChannelSettings)? = null
+    private val documentRepository: DocumentRepository? = null
 ) : HanakoWorkflowEngine {
     private val capturePersistNode = CapturePersistNode(appContext)
-
-    /**
-     * 账号通道（无 API Key 时用 App 账号答题）。
-     *
-     * 触发条件：通道已启用且有已登录的通道，并且（用户勾选“优先使用账号通道”、
-     * 或当前路线对应的 API 模型未配置）。账号通道直接看图作答，不需要先 OCR，
-     * 所以放在一切模型校验之前——否则无 API 时校验会直接抛错，通道永远走不到。
-     * 本地题库仍优先：先用语音转写文本查库，命中直接返回。
-     * 全程不启动外部 Activity、不切屏（见 [AccountChannelClient]）。
-     */
-    private data class AccountChannelAnswer(val answer: String, val channel: AccountChannel)
-
-    private fun isApiMissingForRoute(models: ProcessingPipeline.ResolvedModels): Boolean =
-        when (models.route) {
-            ProcessingRoute.OCR_THEN_LLM -> models.textProvider == null || models.textModel.isBlank()
-            ProcessingRoute.MULTIMODAL_DIRECT,
-            ProcessingRoute.AUDIO_AND_SCREEN -> models.visionProvider == null || models.visionModel.isBlank()
-        }
-
-    private suspend fun tryAccountChannel(
-        models: ProcessingPipeline.ResolvedModels,
-        queryText: String?,
-        capturedImages: CapturedImages
-    ): AccountChannelAnswer? {
-        val client = accountChannelClient ?: return null
-        val settings = accountChannelSettingsProvider?.invoke() ?: return null
-        if (!settings.enabled) return null
-        val channel = settings.selectedAccountChannel() ?: return null
-        if (!settings.preferAccountChannel && !isApiMissingForRoute(models)) return null
-        val imageBase64 = capturedImages.bitmaps.firstOrNull()?.toBase64Jpeg() ?: return null
-        val prompt = queryText?.takeIf { it.isNotBlank() }
-            ?.let { "请解答以下题目，把最终答案放在最前面：\n$it" }
-            ?: "请解答截图中的题目，把最终答案放在最前面。"
-        return runCatching { client.ask(channel, imageBase64, prompt) }
-            .onFailure { AppDebugLogStore.i("HanakoWorkflow", "账号通道作答失败：${it.message}") }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?.let { AccountChannelAnswer(answer = it.trim(), channel = channel) }
-    }
 
     private fun bankAnswerOutput(
         bankHit: QuestionBankHit,
@@ -99,24 +52,6 @@ internal class HanakoWorkflowFactory(
                 answer = bankAnswer,
                 searchOutcome = null,
                 messageTraceSummary = "local_question_bank"
-            ),
-            checkpoints = ctx.checkpoints()
-        )
-    }
-
-    private fun accountAnswerOutput(
-        accountAnswer: AccountChannelAnswer,
-        capturedImages: CapturedImages,
-        ocrOutput: OcrNodeOutput?,
-        ctx: WorkflowContext
-    ): AnswerWorkflowOutput {
-        return AnswerWorkflowOutput(
-            capturedImages = capturedImages,
-            ocrOutput = ocrOutput,
-            answerOutput = AnswerNodeOutput(
-                answer = accountAnswer.answer,
-                searchOutcome = null,
-                messageTraceSummary = "account_channel:${accountAnswer.channel.vendor.name}"
             ),
             checkpoints = ctx.checkpoints()
         )
@@ -255,23 +190,12 @@ internal class HanakoWorkflowFactory(
         audioTranscript: String?
     ): AnswerWorkflowOutput {
         val ctx = WorkflowContext(workflowId = capturedImages.historyId)
-        // 账号通道优先分支（无 API 或用户勾选优先）：直接看图作答，不先 OCR、不做模型校验。
-        // 本地题库仍优先，先用语音转写文本查库。
+        // 本地题库优先，先用语音转写文本查库。
         val audioQuery = audioTranscript?.takeIf { it.isNotBlank() }
         lookupLocalQuestionBank(audioQuery)?.let { bankHit ->
             onProgressEvent(bankHit.progressEvent())
             onAnswerDelta(bankHit.entry.formattedAnswer())
             return bankAnswerOutput(bankHit, capturedImages, null, ctx)
-        }
-        tryAccountChannel(models, audioQuery, capturedImages)?.let { accountAnswer ->
-            onProgressEvent(
-                ProcessingEvent(
-                    title = "账号通道作答",
-                    detail = "已通过${accountAnswer.channel.vendor.displayName}账号返回答案，未调用模型"
-                )
-            )
-            onAnswerDelta(accountAnswer.answer)
-            return accountAnswerOutput(accountAnswer, capturedImages, null, ctx)
         }
         val ocrOutput = if (models.route == ProcessingRoute.OCR_THEN_LLM) {
             pipeline.validateOcrThenLlmModels(models)
