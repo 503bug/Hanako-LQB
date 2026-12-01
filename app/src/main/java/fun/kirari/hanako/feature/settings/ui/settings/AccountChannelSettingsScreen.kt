@@ -351,6 +351,26 @@ private fun AccountLoginWebViewDialog(
         }
     }
 
+    /** 把当前页面的 DOM 状态记进日志：区分“壳子没加载”“脚本没跑”“已渲染但未登录”。 */
+    fun logDomState(tag: String) {
+        val view = webView ?: return
+        scope.launch {
+            val info = runCatching {
+                view.evalJsSuspend(
+                    "(function(){var t=document.title||'';" +
+                        "var s=document.querySelectorAll('script').length;" +
+                        "var ta=document.querySelectorAll('textarea').length;" +
+                        "var inp=document.querySelectorAll('input').length;" +
+                        "var lb=0;document.querySelectorAll('button,a').forEach(function(b){" +
+                        "var x=(b.textContent||'').trim();" +
+                        "if(x==='登录'||x==='去登录'||x==='Log in'||x==='Sign in')lb++;});" +
+                        "return 'title='+t+' scripts='+s+' textarea='+ta+' input='+inp+' loginBtns='+lb+' href='+location.href;})()"
+                )
+            }.getOrDefault("取不到")
+            AppDebugLogStore.i("AccountLogin", "DOM 状态[$tag] ${vendor.displayName}：$info")
+        }
+    }
+
     fun checkLogin(onResult: (Boolean) -> Unit) {
         scope.launch {
             checking = true
@@ -370,6 +390,7 @@ private fun AccountLoginWebViewDialog(
                 return@LaunchedEffect
             }
         }
+        logDomState("轮询结束")
     }
 
     AlertDialog(
@@ -418,6 +439,7 @@ private fun AccountLoginWebViewDialog(
                                             onLoggedIn()
                                         }
                                     }
+                                    logDomState("加载完成")
                                 }
 
                                 // 只放 http(s) 在 WebView 内打开：厂商页常在移动端跳 App 深链
@@ -442,6 +464,12 @@ private fun AccountLoginWebViewDialog(
                                         AppDebugLogStore.e(
                                             "AccountLogin",
                                             "页面加载失败 ${vendor.displayName} ${error.errorCode} ${error.description} ${request.url}"
+                                        )
+                                    } else {
+                                        // 子资源（JS/CSS/图片）失败不会触发主页面错误，但会让页面一直白屏，单独记下来。
+                                        AppDebugLogStore.e(
+                                            "AccountLogin",
+                                            "子资源加载失败 ${vendor.displayName} ${error.errorCode} ${error.description} ${request.url}"
                                         )
                                     }
                                 }
@@ -521,6 +549,11 @@ private fun AccountLoginWebViewDialog(
                                     return super.onConsoleMessage(message)
                                 }
                             }
+                            val webViewPackage = WebView.getCurrentWebViewPackage(context)
+                            AppDebugLogStore.i(
+                                "AccountLogin",
+                                "打开登录 ${vendor.displayName}，WebView=${webViewPackage?.versionName}，UA=${settings.userAgentString}"
+                            )
                             loadUrl(vendor.loginUrl)
                             webView = this
                         }

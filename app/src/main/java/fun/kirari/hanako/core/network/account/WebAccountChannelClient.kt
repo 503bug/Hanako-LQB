@@ -152,7 +152,8 @@ class WebAccountChannelClient(
         )
         val sessionOk = hasValidSession(channel)
         steps += ConnectivityTestStep(
-            label = "网页会话有效（已登录）",
+            // 只看 Cookie 是否存在，不代表已登录：厂商首次打开就会写 Cookie，没登录也算通过。
+            label = "网页 Cookie 已保存",
             passed = sessionOk,
             detail = if (sessionOk) "" else "请在账号登录页用同一账号登录一次"
         )
