@@ -58,6 +58,11 @@
 -keep class org.apache.xmlbeans.** { *; }
 -keep class schemasMicrosoftComOfficeOffice.** { *; }
 -keep class org.openxmlformats.schemas.** { *; }
+# POI 运行时依赖：部分类只在运行时经反射/间接引用，R8 可达性分析可能误删。
+-keep class org.apache.commons.io.** { *; }
+-keep class org.apache.commons.compress.** { *; }
+-keep class org.apache.commons.collections4.** { *; }
+-keep class com.zaxxer.sparsebitset.** { *; }
 -dontwarn org.apache.poi.**
 -dontwarn org.apache.xmlbeans.**
 -dontwarn org.openxmlformats.**

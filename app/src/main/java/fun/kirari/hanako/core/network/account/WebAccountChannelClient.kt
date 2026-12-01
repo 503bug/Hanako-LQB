@@ -60,8 +60,11 @@ class WebAccountChannelClient(
         WebView(appContext).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.databaseEnabled = true
             settings.allowFileAccess = false
             CookieManager.getInstance().setAcceptCookie(true)
+            // 厂商登录常在第三方域名（如统一账号域）完成，须放行第三方 Cookie 否则会话立不起来。
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {}
             webView = this
         }
@@ -124,7 +127,8 @@ class WebAccountChannelClient(
         steps += ConnectivityTestStep(
             label = "${vendor.displayName} App 在后台运行中",
             passed = running,
-            detail = if (running) "" else "请打开对应 App 并切回本 App，让它留在后台"
+            detail = if (running) "" else "系统限制：新版 Android 不返回其他 App 的进程状态，查不到不代表没运行，仅供参考",
+            required = false
         )
         val sessionOk = hasValidSession(channel)
         steps += ConnectivityTestStep(

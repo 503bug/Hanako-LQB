@@ -1,6 +1,10 @@
 package `fun`.kirari.hanako.feature.settings.ui.settings
 
+import android.graphics.Bitmap
+import android.os.Message
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +49,7 @@ import `fun`.kirari.hanako.core.data.account.AccountVendor
 import `fun`.kirari.hanako.core.data.account.ConnectivityTestResult
 import `fun`.kirari.hanako.core.data.account.DetectedVendor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -54,7 +60,7 @@ import kotlin.coroutines.resume
  * 账号登录设置页（设置菜单 → 账号登录）。
  *
  * 用法：没有 API Key 时，先在这里添加对应 App 的通道（自动检测已安装的 AI App），
- * 用 App 内同一账号登录一次，再点“测试连通性”。四步全过后，作答时若对应 API 未配置
+ * 用 App 内同一账号登录一次，再点“测试连通性”。必查步骤全过后，作答时若对应 API 未配置
  * （或勾选了“优先使用账号通道”），截图会直接发给该账号的网页会话，答案回读后显示在悬浮球里。
  *
  * 硬性要求：正式答题全程不切换屏幕。通道跑在本进程后台 WebView 里，不启动任何外部
@@ -167,11 +173,12 @@ fun AccountChannelSettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         testResult.steps.forEach { step ->
+                            val mark = if (!step.required) "○" else if (step.passed) "✓" else "✗"
                             Text(
-                                "${if (step.passed) "✓" else "✗"} ${step.label}" +
+                                "$mark ${step.label}" +
                                     step.detail.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (step.passed) {
+                                color = if (step.passed || !step.required) {
                                     MaterialTheme.colorScheme.onSurface
                                 } else {
                                     MaterialTheme.colorScheme.error
@@ -322,21 +329,38 @@ private fun AccountLoginWebViewDialog(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loginDetected by remember { mutableStateOf(false) }
 
+    /** 查一次登录态：Cookie 非空，且对话页检测通过。 */
+    suspend fun checkLoginOnce(): Boolean {
+        val view = webView ?: return false
+        return withContext(Dispatchers.Main) {
+            runCatching {
+                val cookies = CookieManager.getInstance()
+                    .getCookie("https://${vendor.cookieDomains.first()}").orEmpty()
+                val cookieOk = cookies.isNotBlank()
+                val pageOk = view.evalJsSuspend(vendor.loggedInCheckJs).trim() == "true"
+                cookieOk && pageOk
+            }.getOrDefault(false)
+        }
+    }
+
     fun checkLogin(onResult: (Boolean) -> Unit) {
-        val view = webView ?: return onResult(false)
         scope.launch {
             checking = true
-            val loggedIn = withContext(Dispatchers.Main) {
-                runCatching {
-                    val cookies = CookieManager.getInstance()
-                        .getCookie("https://${vendor.cookieDomains.first()}").orEmpty()
-                    val cookieOk = cookies.isNotBlank()
-                    val pageOk = view.evalJsSuspend(vendor.loggedInCheckJs).trim() == "true"
-                    cookieOk && pageOk
-                }.getOrDefault(false)
-            }
+            onResult(checkLoginOnce())
             checking = false
-            onResult(loggedIn)
+        }
+    }
+
+    // 页面是 React 应用，onPageFinished 时输入框可能还没渲染出来：每 2 秒复查一次，最多 30 秒。
+    LaunchedEffect(Unit) {
+        repeat(15) {
+            delay(2000L)
+            if (loginDetected) return@LaunchedEffect
+            if (checkLoginOnce()) {
+                loginDetected = true
+                onLoggedIn()
+                return@LaunchedEffect
+            }
         }
     }
 
@@ -353,7 +377,10 @@ private fun AccountLoginWebViewDialog(
                         WebView(context).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.databaseEnabled = true
                             CookieManager.getInstance().setAcceptCookie(true)
+                            // 厂商登录常在第三方域名完成，须放行第三方 Cookie 否则会话立不起来。
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String) {
                                     checkLogin { loggedIn ->
@@ -362,6 +389,43 @@ private fun AccountLoginWebViewDialog(
                                             onLoggedIn()
                                         }
                                     }
+                                }
+                            }
+                            // 部分厂商登录用 window.open 弹新窗口：没 WebChromeClient 会直接丢掉，
+                            // 看起来就是登录后一片空白；接到新窗口后在当前 WebView 内打开。
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onCreateWindow(
+                                    view: WebView,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message
+                                ): Boolean {
+                                    val popup = WebView(view.context).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                v: WebView,
+                                                request: WebResourceRequest
+                                            ): Boolean {
+                                                view.loadUrl(request.url.toString())
+                                                return true
+                                            }
+
+                                            override fun onPageStarted(
+                                                v: WebView,
+                                                url: String,
+                                                favicon: Bitmap?
+                                            ) {
+                                                if (url.startsWith("about:")) return
+                                                v.stopLoading()
+                                                view.loadUrl(url)
+                                            }
+                                        }
+                                    }
+                                    (resultMsg.obj as? WebView.WebViewTransport)?.webView = popup
+                                    resultMsg.sendToTarget()
+                                    return true
                                 }
                             }
                             loadUrl(vendor.loginUrl)

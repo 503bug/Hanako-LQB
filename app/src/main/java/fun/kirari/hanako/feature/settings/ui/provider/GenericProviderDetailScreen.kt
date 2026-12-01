@@ -203,7 +203,7 @@ private fun ConnectionTestRow(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        "校验 API Key 与网关连通性",
+                        "校验 API Key、网关连通性，并拉取可用模型列表",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -234,34 +234,22 @@ private fun ConnectionTestRow(
                     }
                 }
                 Button(
-                    onClick = { onTestConnection(provider) },
+                    onClick = {
+                        onTestConnection(provider)
+                        onDetectModels(provider)
+                    },
                     enabled = !isTesting && !isDetecting,
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    if (isTesting) {
+                    if (isTesting || isDetecting) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(14.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     } else {
-                        Text("开始自检", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                OutlinedButton(
-                    onClick = { onDetectModels(provider) },
-                    enabled = !isDetecting && !isTesting,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    if (isDetecting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text("检测模型", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("开始检测", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

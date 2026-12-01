@@ -110,24 +110,32 @@ internal fun QuestionBankSettingsCard(
                     modifier = Modifier.weight(1f),
                     onClick = {
                         pendingReplace = true
-                        importLauncher.launch(
-                            arrayOf(
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                "application/vnd.ms-excel"
+                        runCatching {
+                            importLauncher.launch(
+                                arrayOf(
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "application/vnd.ms-excel"
+                                )
                             )
-                        )
+                        }.onFailure {
+                            Toast.makeText(context, "打不开文件选择器，请检查系统文件应用是否可用", Toast.LENGTH_LONG).show()
+                        }
                     }
                 ) { Text("导入 Excel（覆盖）") }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = {
                         pendingReplace = false
-                        importLauncher.launch(
-                            arrayOf(
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                "application/vnd.ms-excel"
+                        runCatching {
+                            importLauncher.launch(
+                                arrayOf(
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "application/vnd.ms-excel"
+                                )
                             )
-                        )
+                        }.onFailure {
+                            Toast.makeText(context, "打不开文件选择器，请检查系统文件应用是否可用", Toast.LENGTH_LONG).show()
+                        }
                     }
                 ) { Text("导入 Excel（追加）") }
             }

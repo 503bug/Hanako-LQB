@@ -29,6 +29,16 @@ enum class AccountLoginState {
  * [answerTextJs] 是读取最新一条回答正文的 JS 表达式。
  * 注意：各厂商页面结构会变，这两段 JS 需对照线上页面核对，失效时连通性测试会直接报出来。
  */
+/**
+ * 登录态判断：输入框存在，且页面上没有任何一个按钮/链接的文字恰好是“登录 / 去登录 / Log in / Sign in”。
+ * 不能用全文是否含“登录”来判断——已登录页的“退出登录”等文字也会命中，导致一直误判未登录。
+ */
+private val LOGGED_IN_CHECK_JS =
+    "(function(){var ta=document.querySelector('textarea')||document.querySelector('input[type=\"text\"]');" +
+        "if(!ta)return false;var els=document.querySelectorAll('button,a');" +
+        "for(var i=0;i<els.length;i++){var t=(els[i].innerText||'').trim();" +
+        "if(t==='登录'||t==='去登录'||t==='Log in'||t==='Sign in')return false;}return true;})()"
+
 enum class AccountVendor(
     val displayName: String,
     val packageName: String,
@@ -44,7 +54,7 @@ enum class AccountVendor(
         loginUrl = "https://www.doubao.com/chat/",
         chatUrl = "https://www.doubao.com/chat/",
         cookieDomains = listOf("doubao.com"),
-        loggedInCheckJs = "(function(){var t=document.body.innerText.slice(0,3000);return !!document.querySelector('textarea') && t.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message-content\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     KIMI(
@@ -53,7 +63,7 @@ enum class AccountVendor(
         loginUrl = "https://kimi.moonshot.cn/",
         chatUrl = "https://kimi.moonshot.cn/",
         cookieDomains = listOf("kimi.moonshot.cn"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"content\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     DEEPSEEK(
@@ -62,7 +72,7 @@ enum class AccountVendor(
         loginUrl = "https://chat.deepseek.com/",
         chatUrl = "https://chat.deepseek.com/",
         cookieDomains = listOf("chat.deepseek.com"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     YUANBAO(
@@ -71,7 +81,7 @@ enum class AccountVendor(
         loginUrl = "https://yuanbao.tencent.com/chat/",
         chatUrl = "https://yuanbao.tencent.com/chat/",
         cookieDomains = listOf("yuanbao.tencent.com"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     WENXIN(
@@ -80,7 +90,7 @@ enum class AccountVendor(
         loginUrl = "https://yiyan.baidu.com/",
         chatUrl = "https://yiyan.baidu.com/",
         cookieDomains = listOf("yiyan.baidu.com"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     QIANWEN(
@@ -89,7 +99,7 @@ enum class AccountVendor(
         loginUrl = "https://tongyi.aliyun.com/qianwen/",
         chatUrl = "https://tongyi.aliyun.com/qianwen/",
         cookieDomains = listOf("tongyi.aliyun.com"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     ZHIPU(
@@ -98,7 +108,7 @@ enum class AccountVendor(
         loginUrl = "https://chatglm.cn/",
         chatUrl = "https://chatglm.cn/",
         cookieDomains = listOf("chatglm.cn"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     XINGHUO(
@@ -107,7 +117,7 @@ enum class AccountVendor(
         loginUrl = "https://xinghuo.xfyun.cn/",
         chatUrl = "https://xinghuo.xfyun.cn/",
         cookieDomains = listOf("xinghuo.xfyun.cn"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     METASO(
@@ -116,7 +126,7 @@ enum class AccountVendor(
         loginUrl = "https://metaso.cn/",
         chatUrl = "https://metaso.cn/",
         cookieDomains = listOf("metaso.cn"),
-        loggedInCheckJs = "(function(){return !!(document.querySelector('textarea,input[type=\"text\"]')) && document.body.innerText.indexOf('登录')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[class*=\"message\"],[class*=\"answer\"],[data-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     ),
     CHATGPT(
@@ -125,7 +135,7 @@ enum class AccountVendor(
         loginUrl = "https://chatgpt.com/",
         chatUrl = "https://chatgpt.com/",
         cookieDomains = listOf("chatgpt.com", "openai.com"),
-        loggedInCheckJs = "(function(){return !!document.querySelector('textarea') && document.body.innerText.indexOf('Log in')<0;})()",
+        loggedInCheckJs = LOGGED_IN_CHECK_JS,
         answerTextJs = "(function(){var els=document.querySelectorAll('[data-message-author-role=\"assistant\"]');if(!els.length)return '';return els[els.length-1].innerText||'';})()"
     );
 
@@ -174,7 +184,9 @@ fun AccountChannelSettings.selectedAccountChannel(): AccountChannel? {
 data class ConnectivityTestStep(
     val label: String,
     val passed: Boolean,
-    val detail: String = ""
+    val detail: String = "",
+    /** 是否计入总结果：系统限制查不到的步骤（如后台运行）只作参考，不参与判定。 */
+    val required: Boolean = true
 )
 
 /** 连通性测试结果：四步全部通过才算就绪。 */
@@ -185,7 +197,7 @@ data class ConnectivityTestResult(
     val steps: List<ConnectivityTestStep> = emptyList(),
     val testedAtMillis: Long = System.currentTimeMillis()
 ) {
-    val passed: Boolean get() = steps.isNotEmpty() && steps.all { it.passed }
+    val passed: Boolean get() = steps.isNotEmpty() && steps.filter { it.required }.all { it.passed }
     val summary: String
         get() = if (passed) "连通性正常，可以答题" else {
             val failed = steps.firstOrNull { !it.passed }
