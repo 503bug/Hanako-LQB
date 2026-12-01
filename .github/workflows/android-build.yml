@@ -43,18 +43,38 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests
-        run: ./gradlew :app:testFullDebugUnitTest --stacktrace
+        run: ./gradlew :app:testFullDebugUnitTest :app:testLiteDebugUnitTest --stacktrace
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleFullDebug --stacktrace
+        run: ./gradlew :app:assembleFullDebug :app:assembleLiteDebug --stacktrace
 
       - name: List APK outputs
         run: find app/build/outputs -name "*.apk" -print
 
-      - name: Upload APK
+      - name: Upload APK (full)
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
+          name: app-debug-full
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload APK (lite)
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-lite
+          path: app/build/outputs/apk/lite/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="debug-$(date -u +%Y%m%d-%H%M)"
+          gh release create "$TAG" \
+            --title "Debug $TAG" \
+            --notes "提交 ${GITHUB_SHA::7}，自动构建。full 含本地 OCR，lite 不含。" \
+            app/build/outputs/apk/full/debug/*.apk \
+            app/build/outputs/apk/lite/debug/*.apk
