@@ -31,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,22 +43,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `fun`.kirari.hanako.core.data.AppSettings
 import `fun`.kirari.hanako.core.data.LOCAL_OCR_PROVIDER_ID
+import `fun`.kirari.hanako.core.data.ModelProviderConfig
 import `fun`.kirari.hanako.core.data.ModelPurpose
 import `fun`.kirari.hanako.core.data.TranscriptionSettings
+import `fun`.kirari.hanako.core.data.detectedRecommendedModels
 import `fun`.kirari.hanako.core.data.displayName
-import `fun`.kirari.hanako.core.data.recommendedModels
 import `fun`.kirari.hanako.core.data.resolveModelName
 import `fun`.kirari.hanako.core.data.resolveModelProvider
 import `fun`.kirari.hanako.feature.settings.ui.settings.TranscriptionSettingsCard
 import `fun`.kirari.llm.core.ProviderKind
+import `fun`.kirari.llm.core.RemoteModelOption
 
 @Composable
 fun ModelSettingsScreen(
     settings: AppSettings,
     transcriptionSettings: TranscriptionSettings,
+    detectedModels: Map<String, List<RemoteModelOption>> = emptyMap(),
     onUpdateTranscriptionSettings: (TranscriptionSettings) -> Unit,
-    onPickModel: (ModelPurpose) -> Unit
+    onPickModel: (ModelPurpose) -> Unit,
+    onDetectModels: (ModelProviderConfig) -> Unit = {}
 ) {
+    // 打开页面时自动检测各用途提供方的模型，推荐列表按检测结果出；没配 Key 的不发请求。
+    val purposeProviders = remember(settings) {
+        ModelPurpose.entries.mapNotNull { settings.resolveModelProvider(it) }.distinctBy { it.id }
+    }
+    LaunchedEffect(purposeProviders.map { it.id }) {
+        purposeProviders.filter { detectedModels[it.id].isNullOrEmpty() }.forEach { onDetectModels(it) }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 28.dp, bottom = 80.dp, start = 16.dp, end = 16.dp),
@@ -99,6 +113,7 @@ fun ModelSettingsScreen(
                         ModelPurposeItem(
                             settings = settings,
                             purpose = purpose,
+                            detectedModels = detectedModels,
                             onPick = { onPickModel(purpose) }
                         )
 
@@ -133,10 +148,7 @@ fun ModelSettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     TranscriptionSettingsCard(
                         settings = transcriptionSettings,
-                        onChange = onUpdateTranscriptionSettings,
-                        transcriptionProviderName = settings.resolveModelProvider(ModelPurpose.TRANSCRIPTION)?.name,
-                        transcriptionModel = settings.resolveModelName(ModelPurpose.TRANSCRIPTION),
-                        onPickTranscriptionModel = { onPickModel(ModelPurpose.TRANSCRIPTION) }
+                        onChange = onUpdateTranscriptionSettings
                     )
                 }
             }
@@ -148,6 +160,7 @@ fun ModelSettingsScreen(
 private fun ModelPurposeItem(
     settings: AppSettings,
     purpose: ModelPurpose,
+    detectedModels: Map<String, List<RemoteModelOption>> = emptyMap(),
     onPick: () -> Unit
 ) {
     val provider = settings.resolveModelProvider(purpose)
@@ -191,8 +204,9 @@ Row(
 
     Spacer(modifier = Modifier.width(16.dp))
 
-    // 左侧：功能名 + 该提供方下的推荐模型
-    val recommended = recommendedModels(provider?.kind ?: ProviderKind.OPENAI_COMPATIBLE, purpose)
+    // 左侧：功能名 + 该提供方下的推荐模型（优先用检测到的模型，没检测过时用写死列表兜底）
+    val detectedIds = provider?.let { detectedModels[it.id].orEmpty().map { model -> model.id } }.orEmpty()
+    val recommended = detectedRecommendedModels(detectedIds, provider?.kind ?: ProviderKind.OPENAI_COMPATIBLE, purpose)
     Column(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(2.dp)

@@ -94,7 +94,7 @@ internal fun ResultOverlaySheet(
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 SheetTitleRow(
-                    title = { Text("HanakoAI-LQB") },
+                    title = { Text("Hanako-LQB") },
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier
                         .fillMaxWidth()

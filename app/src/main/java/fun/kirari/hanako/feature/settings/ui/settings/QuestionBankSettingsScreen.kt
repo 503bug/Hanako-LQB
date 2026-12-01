@@ -27,6 +27,8 @@ fun QuestionBankSettingsScreen(
     onToggleEnabled: (Boolean) -> Unit,
     onImportExcel: (Uri, Boolean) -> Unit,
     onExportTemplate: (Uri) -> Unit,
+    onExportTemplateFallback: () -> Unit,
+    onExportTemplateCancelled: () -> Unit,
     onClear: () -> Unit,
     onConsumeMessage: () -> Unit
 ) {
@@ -43,6 +45,8 @@ fun QuestionBankSettingsScreen(
                 onToggleEnabled = onToggleEnabled,
                 onImportExcel = onImportExcel,
                 onExportTemplate = onExportTemplate,
+                onExportTemplateFallback = onExportTemplateFallback,
+                onExportTemplateCancelled = onExportTemplateCancelled,
                 onClear = onClear,
                 onConsumeMessage = onConsumeMessage
             )

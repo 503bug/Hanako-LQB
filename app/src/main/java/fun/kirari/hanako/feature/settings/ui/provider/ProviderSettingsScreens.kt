@@ -42,6 +42,7 @@ import `fun`.kirari.hanako.core.data.displayName
 import `fun`.kirari.hanako.core.data.isProtectedKirariProvider
 import `fun`.kirari.hanako.feature.home.presentation.RegisterScrollToTopHandler
 import `fun`.kirari.hanako.feature.settings.presentation.ConnectionTestState
+import `fun`.kirari.hanako.feature.settings.presentation.ModelDetectionState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -114,9 +115,11 @@ fun ProviderSettingsScreen(
 fun ProviderDetailScreen(
     provider: ModelProviderConfig,
     connectionTestState: ConnectionTestState,
+    detectionState: ModelDetectionState,
     onUpdateProvider: (ModelProviderConfig) -> Unit,
     onViewModels: () -> Unit,
     onTestConnection: (ModelProviderConfig) -> Unit,
+    onDetectModels: (ModelProviderConfig) -> Unit,
     onClearConnectionTest: () -> Unit
 ) {
     DisposableEffect(provider.id) {
@@ -128,9 +131,11 @@ fun ProviderDetailScreen(
     GenericProviderDetailScreen(
         provider = provider,
         connectionTestState = connectionTestState,
+        detectionState = detectionState,
         onUpdateProvider = onUpdateProvider,
         onViewModels = onViewModels,
-        onTestConnection = onTestConnection
+        onTestConnection = onTestConnection,
+        onDetectModels = onDetectModels
     )
 }
 

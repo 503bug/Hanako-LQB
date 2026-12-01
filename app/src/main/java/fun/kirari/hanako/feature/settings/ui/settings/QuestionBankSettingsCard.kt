@@ -43,6 +43,8 @@ internal fun QuestionBankSettingsCard(
     onToggleEnabled: (Boolean) -> Unit,
     onImportExcel: (Uri, Boolean) -> Unit,
     onExportTemplate: (Uri) -> Unit,
+    onExportTemplateFallback: () -> Unit,
+    onExportTemplateCancelled: () -> Unit,
     onClear: () -> Unit,
     onConsumeMessage: () -> Unit
 ) {
@@ -60,7 +62,7 @@ internal fun QuestionBankSettingsCard(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     ) { uri: Uri? ->
-        if (uri != null) onExportTemplate(uri)
+        if (uri != null) onExportTemplate(uri) else onExportTemplateCancelled()
     }
 
     LaunchedEffect(lastMessage) {
@@ -135,7 +137,11 @@ internal fun QuestionBankSettingsCard(
             ) {
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
-                    onClick = { exportTemplateLauncher.launch("题库模板.xlsx") }
+                    onClick = {
+                        // 系统文件选择器打不开（部分机型）时走分享兜底；取消只提示，不做任何事。
+                        runCatching { exportTemplateLauncher.launch("题库模板.xlsx") }
+                            .onFailure { onExportTemplateFallback() }
+                    }
                 ) { Text("导出导入模板") }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),

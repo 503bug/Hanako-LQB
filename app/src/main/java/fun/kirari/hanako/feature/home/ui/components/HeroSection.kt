@@ -116,7 +116,7 @@ private fun HeroHeader(overlayEnabled: Boolean) {
             }
             Column {
                 Text(
-                    "HanakoAI-LQB",
+                    "Hanako-LQB",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onPrimaryContainer

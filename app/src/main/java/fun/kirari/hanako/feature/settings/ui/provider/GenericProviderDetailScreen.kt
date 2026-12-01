@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,14 +43,18 @@ import `fun`.kirari.hanako.feature.settings.ui.provider.components.ProviderEdito
 import `fun`.kirari.hanako.core.ui.components.SectionCard
 import `fun`.kirari.hanako.feature.settings.presentation.ConnectionTestState
 import `fun`.kirari.hanako.feature.settings.presentation.ConnectionTestStatus
+import `fun`.kirari.hanako.feature.settings.presentation.ModelDetectionState
+import `fun`.kirari.hanako.feature.settings.presentation.ModelDetectionStatus
 
 @Composable
 fun GenericProviderDetailScreen(
     provider: ModelProviderConfig,
     connectionTestState: ConnectionTestState,
+    detectionState: ModelDetectionState,
     onUpdateProvider: (ModelProviderConfig) -> Unit,
     onViewModels: () -> Unit,
-    onTestConnection: (ModelProviderConfig) -> Unit
+    onTestConnection: (ModelProviderConfig) -> Unit,
+    onDetectModels: (ModelProviderConfig) -> Unit
 ) {
     val context = LocalContext.current
     LazyColumn(
@@ -73,8 +78,10 @@ fun GenericProviderDetailScreen(
             ProviderOperationsCard(
                 provider = provider,
                 connectionTestState = connectionTestState,
+                detectionState = detectionState,
                 onViewModels = onViewModels,
-                onTestConnection = onTestConnection
+                onTestConnection = onTestConnection,
+                onDetectModels = onDetectModels
             )
         }
         item { Spacer(modifier = Modifier.height(80.dp)) }
@@ -85,8 +92,10 @@ fun GenericProviderDetailScreen(
 private fun ProviderOperationsCard(
     provider: ModelProviderConfig,
     connectionTestState: ConnectionTestState,
+    detectionState: ModelDetectionState,
     onViewModels: () -> Unit,
-    onTestConnection: (ModelProviderConfig) -> Unit
+    onTestConnection: (ModelProviderConfig) -> Unit,
+    onDetectModels: (ModelProviderConfig) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -144,7 +153,9 @@ private fun ProviderOperationsCard(
                 ConnectionTestRow(
                     provider = provider,
                     state = connectionTestState,
-                    onTestConnection = onTestConnection
+                    detectionState = detectionState,
+                    onTestConnection = onTestConnection,
+                    onDetectModels = onDetectModels
                 )
             }
         }
@@ -155,11 +166,16 @@ private fun ProviderOperationsCard(
 private fun ConnectionTestRow(
     provider: ModelProviderConfig,
     state: ConnectionTestState,
-    onTestConnection: (ModelProviderConfig) -> Unit
+    detectionState: ModelDetectionState,
+    onTestConnection: (ModelProviderConfig) -> Unit,
+    onDetectModels: (ModelProviderConfig) -> Unit
 ) {
     val isTesting = state.status == ConnectionTestStatus.TESTING
     val isSuccess = state.status == ConnectionTestStatus.SUCCESS
     val isFail = state.status == ConnectionTestStatus.FAILED
+    val isDetecting = detectionState.status == ModelDetectionStatus.DETECTING
+    val detectSuccess = detectionState.status == ModelDetectionStatus.SUCCESS
+    val detectFail = detectionState.status == ModelDetectionStatus.FAILED
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -170,6 +186,7 @@ private fun ConnectionTestRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f, fill = false),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -186,7 +203,7 @@ private fun ConnectionTestRow(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        "校验 API Key、网关连通性，并拉取可用模型列表",
+                        "校验 API Key 与网关连通性",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -218,9 +235,9 @@ private fun ConnectionTestRow(
                 }
                 Button(
                     onClick = { onTestConnection(provider) },
-                    enabled = !isTesting,
+                    enabled = !isTesting && !isDetecting,
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     if (isTesting) {
                         CircularProgressIndicator(
@@ -232,7 +249,38 @@ private fun ConnectionTestRow(
                         Text("开始自检", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                OutlinedButton(
+                    onClick = { onDetectModels(provider) },
+                    enabled = !isDetecting && !isTesting,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    if (isDetecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("检测模型", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
+        }
+        if (detectSuccess) {
+            Text(
+                text = "已检测到 ${detectionState.modelCount} 个模型，模型设置里的推荐按此列表出",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
+            )
+        }
+        if (detectFail && detectionState.errorMessage.isNotBlank()) {
+            Text(
+                text = "检测失败：${detectionState.errorMessage}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
+            )
         }
         if (isFail && state.errorMessage.isNotBlank()) {
             Text(

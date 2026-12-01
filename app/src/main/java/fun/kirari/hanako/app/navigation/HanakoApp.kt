@@ -12,6 +12,7 @@ import `fun`.kirari.hanako.feature.settings.ui.model.ModelSelectionDialogState
 import `fun`.kirari.hanako.feature.settings.ui.model.ModelSelectionDialogs
 import `fun`.kirari.hanako.feature.settings.ui.model.ModelSettingsScreen
 import `fun`.kirari.hanako.feature.settings.presentation.ConnectionTestState
+import `fun`.kirari.hanako.feature.settings.presentation.ModelDetectionState
 import `fun`.kirari.hanako.core.data.ModelPurpose
 import `fun`.kirari.hanako.feature.history.presentation.HistoryDetailOperation
 import `fun`.kirari.hanako.feature.home.presentation.LocalScrollToTopController
@@ -90,8 +91,6 @@ import `fun`.kirari.hanako.platform.capture.ScreenCaptureManager
 import `fun`.kirari.hanako.platform.capture.ScreenCaptureStartResult
 import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.data.availableProviders
-import `fun`.kirari.hanako.core.data.resolveModelName
-import `fun`.kirari.hanako.core.data.resolveModelProvider
 import `fun`.kirari.hanako.platform.capture.CaptureLaunchMode
 import `fun`.kirari.hanako.feature.overlay.state.OverlayRuntimeState
 import `fun`.kirari.hanako.feature.overlay.service.OverlayService
@@ -509,9 +508,12 @@ fun HanakoApp(viewModel: AppViewModel) {
                         if (provider != null) {
                         val connectionTestStates by viewModel.connectionTestManager.states.collectAsState()
                         val connectionTestState = connectionTestStates[provider.id] ?: ConnectionTestState()
+                        val detectionStates by viewModel.modelDetectionStates.collectAsState()
+                        val detectionState = detectionStates[provider.id] ?: ModelDetectionState()
                         ProviderDetailScreen(
                             provider = provider,
                             connectionTestState = connectionTestState,
+                            detectionState = detectionState,
                             onUpdateProvider = viewModel::updateProvider,
                             onViewModels = {
                                 modelSelectionDialogState = modelSelectionDialogState.copy(
@@ -519,6 +521,7 @@ fun HanakoApp(viewModel: AppViewModel) {
                                 )
                             },
                             onTestConnection = viewModel::testProviderConnection,
+                            onDetectModels = viewModel::detectProviderModels,
                             onClearConnectionTest = { viewModel.resetConnectionTest(provider.id) }
                         )
                     } else {
@@ -526,9 +529,11 @@ fun HanakoApp(viewModel: AppViewModel) {
                     }
                     }
                     composable(ROUTE_SETTINGS_MODEL) {
+                        val detectedModels by viewModel.detectedModels.collectAsState()
                         ModelSettingsScreen(
                             settings = settings,
                             transcriptionSettings = settings.transcription,
+                            detectedModels = detectedModels,
                             onUpdateTranscriptionSettings = { transcription ->
                                 viewModel.updateTranscriptionSettings { transcription }
                             },
@@ -536,7 +541,8 @@ fun HanakoApp(viewModel: AppViewModel) {
                                 modelSelectionDialogState = modelSelectionDialogState.copy(
                                     providerPickerTarget = it
                                 )
-                            }
+                            },
+                            onDetectModels = viewModel::detectProviderModels
                         )
                     }
                     composable(ROUTE_SETTINGS_QUESTION_BANK) {
@@ -549,6 +555,8 @@ fun HanakoApp(viewModel: AppViewModel) {
                             onToggleEnabled = viewModel::setQuestionBankEnabled,
                             onImportExcel = viewModel::importQuestionBank,
                             onExportTemplate = viewModel::exportQuestionBankTemplate,
+                            onExportTemplateFallback = viewModel::shareQuestionBankTemplate,
+                            onExportTemplateCancelled = viewModel::noteQuestionBankExportCancelled,
                             onClear = viewModel::clearQuestionBank,
                             onConsumeMessage = viewModel::consumeQuestionBankMessage
                         )
@@ -605,14 +613,6 @@ fun HanakoApp(viewModel: AppViewModel) {
                             automationSettings = settings.automation,
                             selectedMethod = settings.screenCaptureMethod,
                             trustAllHttpsCertificates = settings.trustAllHttpsCertificates,
-                            transcriptionSettings = settings.transcription,
-                            transcriptionProviderName = settings.resolveModelProvider(ModelPurpose.TRANSCRIPTION)?.name,
-                            transcriptionModel = settings.resolveModelName(ModelPurpose.TRANSCRIPTION),
-                            onPickTranscriptionModel = {
-                                modelSelectionDialogState = modelSelectionDialogState.copy(
-                                    providerPickerTarget = ModelPurpose.TRANSCRIPTION
-                                )
-                            },
                             hasNotificationPermission = hasNotificationPermission,
                             onToggleCompletionNotification = { enabled ->
                                 viewModel.updateAutomationSettings {
@@ -648,10 +648,7 @@ fun HanakoApp(viewModel: AppViewModel) {
                                     it.copy(autoModeTimeoutSeconds = seconds)
                                 }
                             },
-                            onToggleTrustAllHttpsCertificates = viewModel::setTrustAllHttpsCertificates,
-                            onUpdateTranscriptionSettings = { transcription ->
-                                viewModel.updateTranscriptionSettings { transcription }
-                            }
+                            onToggleTrustAllHttpsCertificates = viewModel::setTrustAllHttpsCertificates
                         )
                     }
                     composable(ROUTE_SETTINGS_STATIC_VIBRATION) {

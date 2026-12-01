@@ -273,6 +273,48 @@ fun recommendedModels(kind: ProviderKind, purpose: ModelPurpose): List<Recommend
     ProviderKind.KIRARI_NETWORK -> emptyList()
 }
 
+/**
+ * 从检测到的模型里给各用途挑推荐。
+ *
+ * 优先按用途关键词过滤检测到的模型 id；滤不到就看写死的推荐里有哪些是真检测到的；
+ * 还没有检测结果时直接用写死的推荐，保证界面不空。
+ */
+fun detectedRecommendedModels(
+    detectedIds: List<String>,
+    kind: ProviderKind,
+    purpose: ModelPurpose
+): List<RecommendedModel> {
+    val hardcoded = recommendedModels(kind, purpose)
+    if (detectedIds.isEmpty()) return hardcoded
+    val byPurpose = detectedIds.filter { matchesPurpose(it, purpose) }
+        .distinctBy { it.lowercase() }
+        .take(3)
+    if (byPurpose.isNotEmpty()) {
+        return byPurpose.map { RecommendedModel(it, "已检测到") }
+    }
+    val hardcodedDetected = hardcoded.filter { rec ->
+        detectedIds.any { it.equals(rec.id, ignoreCase = true) }
+    }
+    if (hardcodedDetected.isNotEmpty()) return hardcodedDetected
+    return hardcoded
+}
+
+private fun matchesPurpose(modelId: String, purpose: ModelPurpose): Boolean {
+    val id = modelId.lowercase()
+    return when (purpose) {
+        ModelPurpose.TRANSCRIPTION -> TRANSCRIPTION_MODEL_KEYWORDS.any { id.contains(it) }
+        ModelPurpose.OCR, ModelPurpose.VISION -> VISION_MODEL_KEYWORDS.any { id.contains(it) }
+        ModelPurpose.TEXT -> TEXT_EXCLUDED_KEYWORDS.none { id.contains(it) }
+    }
+}
+
+private val TRANSCRIPTION_MODEL_KEYWORDS =
+    listOf("whisper", "transcri", "speech", "audio", "asr", "stt")
+private val VISION_MODEL_KEYWORDS =
+    listOf("vision", "vl", "multimodal", "image", "gpt-4o", "gpt-4.1", "gemini", "claude", "4v", "ocr")
+private val TEXT_EXCLUDED_KEYWORDS =
+    listOf("whisper", "transcri", "speech", "audio", "asr", "stt", "vision", "vl", "multimodal", "embed", "rerank", "tts", "dall", "image", "ocr")
+
 fun defaultAssistants(): List<AssistantPreset> = listOf(defaultAssistant())
 
 fun defaultAssistant(): AssistantPreset = problemSolvingAssistantPreset()

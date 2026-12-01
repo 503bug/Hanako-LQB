@@ -3,6 +3,9 @@ package `fun`.kirari.hanako.feature.settings.presentation
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankExcelException
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
@@ -104,6 +107,29 @@ internal class QuestionBankController(
                 _lastMessage.value = "导出模板失败：${error.message ?: "未知错误"}"
             }
         }
+    }
+
+    /** 系统文件选择器打不开时的兜底：模板写进缓存目录，返回 FileProvider 分享链接。 */
+    fun exportTemplateToCache(): Uri? {
+        return runCatching {
+            val dir = File(appContext.cacheDir, "shared_images").apply { mkdirs() }
+            val file = File(dir, "题库模板.xlsx")
+            FileOutputStream(file).use { output ->
+                writeQuestionBankTemplate(output)
+            }
+            FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                file
+            )
+        }.onFailure { error ->
+            _lastMessage.value = "导出模板失败：${error.message ?: "未知错误"}"
+        }.getOrNull()
+    }
+
+    /** 用户在系统保存框里点了取消：只提示，不做任何事。 */
+    fun noteExportTemplateCancelled() {
+        _lastMessage.value = "未选择保存位置，模板未导出"
     }
 
     fun clear() {

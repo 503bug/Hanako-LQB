@@ -8,12 +8,14 @@ import `fun`.kirari.hanako.core.data.account.AccountVendor
 import `fun`.kirari.hanako.core.data.account.ConnectivityTestResult
 import `fun`.kirari.hanako.core.data.account.DetectedVendor
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
+import `fun`.kirari.hanako.feature.settings.presentation.ModelDetectionState
 import `fun`.kirari.hanako.feature.settings.presentation.ProviderRuntimeController
 import `fun`.kirari.hanako.feature.settings.presentation.SettingsEditorController
 import `fun`.kirari.hanako.feature.settings.presentation.AppUpdateController
 import `fun`.kirari.hanako.feature.settings.presentation.AppUpdateUiState
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +37,7 @@ import `fun`.kirari.hanako.core.data.ScreenCaptureMethod
 import `fun`.kirari.hanako.core.data.SettingsRepository
 import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.data.TranscriptionSettings
+import `fun`.kirari.llm.core.RemoteModelOption
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
 import `fun`.kirari.hanako.feature.history.presentation.HistoryWorkflowController
 import `fun`.kirari.hanako.feature.history.application.QuestionCardExporter
@@ -74,6 +77,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     )
     val connectionTestManager: ConnectionTestManager =
         providerRuntimeController.connectionTestManager
+    val detectedModels: StateFlow<Map<String, List<RemoteModelOption>>> =
+        providerRuntimeController.detectedModels
+    val modelDetectionStates: StateFlow<Map<String, ModelDetectionState>> =
+        providerRuntimeController.detectionStates
     private val settingsEditorController = SettingsEditorController(
         scope = viewModelScope,
         repository = repository
@@ -103,6 +110,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportQuestionBankTemplate(uri: Uri) {
         questionBankController.exportTemplate(uri)
+    }
+
+    /**
+     * 系统文件选择器打不开时的兜底：把模板写到缓存目录，
+     * 用系统分享面板发出（微信/QQ/保存到文件都行）。
+     */
+    fun shareQuestionBankTemplate() {
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                questionBankController.exportTemplateToCache()
+            } ?: return@launch
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            getApplication<Application>().startActivity(
+                Intent.createChooser(intent, "分享题库模板")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun noteQuestionBankExportCancelled() {
+        questionBankController.noteExportTemplateCancelled()
     }
 
     fun clearQuestionBank() {
@@ -305,6 +337,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetConnectionTest(providerId: String) {
         providerRuntimeController.resetConnectionTest(providerId)
+    }
+
+    fun detectProviderModels(provider: ModelProviderConfig) {
+        providerRuntimeController.detectProviderModels(provider)
+    }
+
+    fun resetModelDetection(providerId: String) {
+        providerRuntimeController.resetModelDetection(providerId)
     }
 
     fun clearDebugLogs() {

@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +48,6 @@ import `fun`.kirari.hanako.core.data.BubbleAppearanceSettings
 import `fun`.kirari.hanako.core.data.DEFAULT_SECONDARY_BUBBLE_BACKGROUND_COLOR
 import `fun`.kirari.hanako.core.data.DEFAULT_SECONDARY_BUBBLE_CONTENT_COLOR
 import `fun`.kirari.hanako.core.data.ScreenCaptureMethod
-import `fun`.kirari.hanako.core.data.TranscriptionSettings
 import `fun`.kirari.hanako.feature.home.presentation.RegisterScrollToTopHandler
 import `fun`.kirari.hanako.feature.overlay.window.OverlayWindowHost
 import kotlinx.coroutines.launch
@@ -60,10 +58,6 @@ fun MoreSettingsScreen(
     automationSettings: AutomationSettings,
     selectedMethod: ScreenCaptureMethod,
     trustAllHttpsCertificates: Boolean,
-    transcriptionSettings: TranscriptionSettings,
-    transcriptionProviderName: String?,
-    transcriptionModel: String,
-    onPickTranscriptionModel: () -> Unit,
     hasNotificationPermission: Boolean,
     onToggleCompletionNotification: (Boolean) -> Unit,
     onOpenNotificationPermission: () -> Unit,
@@ -72,8 +66,7 @@ fun MoreSettingsScreen(
     onUpdateAutomationSettings: (AutomationSettings) -> Unit,
     onUpdateTimeoutSeconds: (Int) -> Unit,
     onSelectMethod: (ScreenCaptureMethod) -> Unit,
-    onToggleTrustAllHttpsCertificates: (Boolean) -> Unit,
-    onUpdateTranscriptionSettings: (TranscriptionSettings) -> Unit
+    onToggleTrustAllHttpsCertificates: (Boolean) -> Unit
 ) {
     var timeoutInput by remember(automationSettings.autoModeTimeoutSeconds) {
         mutableStateOf(automationSettings.autoModeTimeoutSeconds.toString())
@@ -169,25 +162,6 @@ fun MoreSettingsScreen(
         }
         item {
             AccessibilityOverlayCard()
-        }
-        item {
-            MoreSettingCard(
-                icon = Icons.Default.Mic,
-                title = "语音转写",
-                subtitle = if (transcriptionSettings.enabled) {
-                    "已开启，语音+画面模式可用。转写模型在「模型设置 → 语音转写模型」里选。"
-                } else {
-                    "已关闭，语音+画面模式不可用。"
-                }
-            ) {
-                TranscriptionSettingsCard(
-                    settings = transcriptionSettings,
-                    onChange = onUpdateTranscriptionSettings,
-                    transcriptionProviderName = transcriptionProviderName,
-                    transcriptionModel = transcriptionModel,
-                    onPickTranscriptionModel = onPickTranscriptionModel
-                )
-            }
         }
         item {
             MoreSettingCard(

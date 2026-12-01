@@ -91,28 +91,6 @@ fun AccountChannelSettingsScreen(
                 color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        "无 API Key 时用 App 账号答题",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        "先在手机上登录对应 App（例如豆包），并让它留在后台；再在下面用同一账号登录一次，" +
-                            "通过连通性测试后即可答题。答题时不切换屏幕：截图发给该账号的网页会话，" +
-                            "答案回读后直接显示在悬浮球里，不会跳到其他 App。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

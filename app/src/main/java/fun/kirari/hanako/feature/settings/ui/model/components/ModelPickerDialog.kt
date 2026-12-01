@@ -41,7 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import `fun`.kirari.hanako.core.data.ModelProviderConfig
 import `fun`.kirari.hanako.core.data.ModelPurpose
-import `fun`.kirari.hanako.core.data.recommendedModels
+import `fun`.kirari.hanako.core.data.detectedRecommendedModels
 import `fun`.kirari.hanako.core.network.ProviderModelsApi
 import `fun`.kirari.llm.core.ProviderCatalog
 import `fun`.kirari.llm.core.RemoteModelOption
@@ -168,9 +168,11 @@ internal fun ModelPickerDialog(
     val filteredModels = remember(pickerState.entries, query) {
         filterModelEntries(pickerState.entries, query)
     }
-    // 该提供方 × 该用途的推荐模型：点一下直接选中；不在列表里就走下面的自定义模型。
-    val recommended = remember(provider.kind, purpose) {
-        if (purpose == null) emptyList() else recommendedModels(provider.kind, purpose)
+    // 该提供方 × 该用途的推荐模型：从本次检测到的模型里挑，点一下直接选中；
+    // 没拉到检测结果时用写死列表兜底；不在列表里就走下面的自定义模型。
+    val detectedIds = remember(pickerState.entries) { pickerState.entries.map { it.id } }
+    val recommended = remember(provider.kind, purpose, detectedIds) {
+        if (purpose == null) emptyList() else detectedRecommendedModels(detectedIds, provider.kind, purpose)
     }
 
     Dialog(
