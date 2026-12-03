@@ -1,6 +1,8 @@
 package `fun`.kirari.hanako.solve.workflow
 
 import android.graphics.Bitmap
+import `fun`.kirari.hanako.core.data.verification.SourceAnswer
+import `fun`.kirari.hanako.core.data.verification.VerificationResult
 import `fun`.kirari.hanako.solve.model.AutomationResult
 import `fun`.kirari.hanako.core.model.ProcessingCheckpointSummary
 import `fun`.kirari.hanako.solve.workflow.ProcessingPipeline
@@ -43,7 +45,11 @@ internal data class AnswerWorkflowOutput(
     val capturedImages: CapturedImages,
     val ocrOutput: OcrNodeOutput?,
     val answerOutput: AnswerNodeOutput,
-    val checkpoints: List<WorkflowCheckpoint>
+    val checkpoints: List<WorkflowCheckpoint>,
+    /** 交叉验证各路独立答案（可信度已调整）；未做验证时为空。 */
+    val verifiedAnswers: List<SourceAnswer> = emptyList(),
+    /** 交叉验证结论；未做验证时为 null。 */
+    val verification: VerificationResult? = null
 )
 
 internal data class AutomationNodeInput(
