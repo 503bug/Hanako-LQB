@@ -20,7 +20,7 @@ class DocumentTextExtractorTest {
     @Test
     fun `large text chunks keep all content`() {
         val paragraph = "安全生产操作规程要求作业前检查设备状态。"
-        val text = (1..30000).joinToString("\n") { "$paragraph（第 $it 条）" }
+        val text = (1..60000).joinToString("\n") { "$paragraph（第 $it 条）" }
         assertTrue(text.length > 1_000_000)
         val chunks = chunkDocumentText(text)
         assertTrue(chunks.size > 1)
