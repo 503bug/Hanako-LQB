@@ -70,7 +70,11 @@ internal data class AutomationWorkflowOutput(
     val capturedImages: CapturedImages,
     val ocrOutput: OcrNodeOutput?,
     val automationOutput: AutomationNodeOutput,
-    val checkpoints: List<WorkflowCheckpoint>
+    val checkpoints: List<WorkflowCheckpoint>,
+    /** 交叉验证各路独立答案（可信度已调整）；未做验证时为空。 */
+    val verifiedAnswers: List<SourceAnswer> = emptyList(),
+    /** 交叉验证结论；未做验证时为 null。 */
+    val verification: VerificationResult? = null
 )
 
 internal fun List<WorkflowCheckpoint>.toProcessingCheckpointSummaries(): List<ProcessingCheckpointSummary> {

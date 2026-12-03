@@ -554,6 +554,8 @@ fun HanakoApp(viewModel: AppViewModel) {
                             stats = questionBankStats,
                             lastMessage = questionBankMessage,
                             onToggleEnabled = viewModel::setQuestionBankEnabled,
+                            verificationEnabled = settings.verificationEnabled,
+                            onToggleVerificationEnabled = viewModel::setVerificationEnabled,
                             onImportExcel = viewModel::importQuestionBank,
                             onExportTemplate = viewModel::exportQuestionBankTemplate,
                             onExportTemplateFallback = viewModel::shareQuestionBankTemplate,
