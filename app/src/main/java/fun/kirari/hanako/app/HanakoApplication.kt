@@ -7,7 +7,7 @@ import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.feature.overlay.OverlayDependencies
 import `fun`.kirari.hanako.feature.overlay.OverlayDependenciesProvider
 import `fun`.kirari.hanako.feature.overlay.window.AntiScreenshotHelper
-import com.tom_roush.pdfbox.util.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import ru.noties.jlatexmath.JLatexMathAndroid
 
 internal class HanakoApplication : Application(), OverlayDependenciesProvider {
