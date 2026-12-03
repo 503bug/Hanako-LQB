@@ -11,7 +11,7 @@ import kotlin.math.min
  * 再按“选项”投票：多数选项即共识；无共识时推荐可信度最高的那路。
  *
  * 没有题库、文档候选时（AI-only 模式），还可以用配置的额外 AI 模型
- * （[selectExtraAiModels]）与主答案一起投票：AI 候选总数同样不超过 3 个，
+ * （[selectExtraAiModels]）与主答案一起投票：AI 候选总数同样不超过 5 个，
  * 主答案算 1 个，额外模型按配置顺序补。
  *
  * 可信度全部是启发式估算，不是模型给出的真实概率，UI 必须标注“估算”。
@@ -96,7 +96,7 @@ data class VerifiedOutcome(
 const val AI_BASE_CONFIDENCE = 0.75
 
 /** AI 候选总数上限（含主答题模型）：主答案算 1 个，额外模型按配置顺序补。 */
-const val MAX_AI_CANDIDATES = 3
+const val MAX_AI_CANDIDATES = 5
 
 /**
  * 从配置里挑额外核验模型（纯函数）：去空模型名、按（提供方，模型）去重、

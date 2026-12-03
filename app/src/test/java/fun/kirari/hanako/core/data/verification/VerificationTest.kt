@@ -198,19 +198,42 @@ class VerificationTest {
     }
 
     @Test
-    fun `selectExtraAiModels caps at two extras and skips main model`() {
+    fun `five AI candidates three agree is PARTIAL_AGREE with consensus`() {
+        val outcome = verifyCandidates(
+            listOf(
+                ai("A"),
+                aiLabeled("A", "model-b"),
+                aiLabeled("A", "model-c"),
+                aiLabeled("B", "model-d"),
+                aiLabeled("B", "model-e")
+            )
+        )
+        assertEquals(VerificationStatus.PARTIAL_AGREE, outcome.verification.status)
+        assertEquals("A", outcome.verification.consensusOption)
+        assertEquals("A", outcome.verification.recommendedOption)
+        // 三路一致的 AI 各 +0.15 → 0.90；两路 B 互相一致也 +0.15 → 0.90。
+        closeTo(outcome.answers[0].confidence, 0.90)
+        closeTo(outcome.answers[3].confidence, 0.90)
+    }
+
+    @Test
+    fun `selectExtraAiModels caps at four extras and skips main model`() {
         val configured = listOf(
             ModelSelection(providerId = "p1", model = "main"),
             ModelSelection(providerId = "p1", model = "main"),
             ModelSelection(providerId = "p2", model = "extra-a"),
             ModelSelection(providerId = "p2", model = ""),
             ModelSelection(providerId = "p3", model = "extra-b"),
-            ModelSelection(providerId = "p4", model = "extra-c")
+            ModelSelection(providerId = "p4", model = "extra-c"),
+            ModelSelection(providerId = "p5", model = "extra-d"),
+            ModelSelection(providerId = "p6", model = "extra-e")
         )
         assertEquals(
             listOf(
                 ModelSelection(providerId = "p2", model = "extra-a"),
-                ModelSelection(providerId = "p3", model = "extra-b")
+                ModelSelection(providerId = "p3", model = "extra-b"),
+                ModelSelection(providerId = "p4", model = "extra-c"),
+                ModelSelection(providerId = "p5", model = "extra-d")
             ),
             selectExtraAiModels(mainProviderId = "p1", mainModel = "main", configured = configured)
         )

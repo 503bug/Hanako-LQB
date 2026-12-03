@@ -535,7 +535,7 @@ private fun ModelSelection.normalizeTranscription(
 fun ModelSelection.isLocalOcrSelection(): Boolean = providerId == LOCAL_OCR_PROVIDER_ID
 
 /** AI 交叉核验模型上限（含主答题模型在内，AI 候选总数不超过该数）。 */
-const val MAX_VERIFICATION_AI_MODELS = 3
+const val MAX_VERIFICATION_AI_MODELS = 5
 
 /**
  * AI 交叉核验模型归一化（纯函数）：去空模型名、按（提供方，模型）去重、
