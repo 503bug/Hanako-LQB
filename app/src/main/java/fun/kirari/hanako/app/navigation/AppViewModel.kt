@@ -102,6 +102,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsEditorController.setQuestionBankEnabled(enabled)
     }
 
+    fun setVerificationEnabled(enabled: Boolean) {
+        settingsEditorController.setVerificationEnabled(enabled)
+    }
+
     fun importQuestionBank(uri: Uri, replace: Boolean) {
         questionBankController.importExcel(uri, replace)
     }

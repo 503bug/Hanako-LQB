@@ -32,6 +32,18 @@ class AppModelsTest {
     }
 
     @Test
+    fun verificationToggle_defaultsToEnabled() {
+        assertTrue(AppSettings().verificationEnabled)
+    }
+
+    @Test
+    fun verificationToggle_survivesNormalizeWhenDisabled() {
+        // SettingsStore 每次读写都走 normalize()：开关关掉后落盘、再读出来不能被归一化重置。
+        assertFalse(AppSettings(verificationEnabled = false).normalize().verificationEnabled)
+        assertTrue(AppSettings(verificationEnabled = true).normalize().verificationEnabled)
+    }
+
+    @Test
     fun normalize_advancesHistoryDataSchemaForQuoteFields() {
         assertEquals(StorageSchema.CURRENT_APP_DATA_VERSION, AppSettings(schemaVersion = 2).normalize().schemaVersion)
         assertTrue(StorageSchema.ANSWER_VERSION_IDS_MIGRATION in StorageSchema.completedMigrations)

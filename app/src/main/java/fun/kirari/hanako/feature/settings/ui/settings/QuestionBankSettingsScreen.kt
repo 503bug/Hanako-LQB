@@ -27,6 +27,8 @@ fun QuestionBankSettingsScreen(
     stats: QuestionBankStats,
     lastMessage: String?,
     onToggleEnabled: (Boolean) -> Unit,
+    verificationEnabled: Boolean,
+    onToggleVerificationEnabled: (Boolean) -> Unit,
     onImportExcel: (Uri, Boolean) -> Unit,
     onExportTemplate: (Uri) -> Unit,
     onExportTemplateFallback: () -> Unit,
@@ -69,6 +71,12 @@ fun QuestionBankSettingsScreen(
                 onDeleteDocument = onDeleteDocument,
                 onClear = onClearDocuments,
                 onConsumeMessage = onConsumeDocumentMessage
+            )
+        }
+        item {
+            VerificationSettingsCard(
+                enabled = verificationEnabled,
+                onToggleEnabled = onToggleVerificationEnabled
             )
         }
         item { Spacer(modifier = Modifier.height(80.dp)) }

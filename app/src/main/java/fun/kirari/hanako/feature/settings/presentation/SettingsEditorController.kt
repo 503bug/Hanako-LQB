@@ -207,6 +207,12 @@ internal class SettingsEditorController(
         }
     }
 
+    fun setVerificationEnabled(enabled: Boolean) {
+        scope.launch {
+            repository.update { it.copy(verificationEnabled = enabled) }
+        }
+    }
+
     private fun remapSelection(
         selection: ModelSelection,
         providers: List<ModelProviderConfig>,
