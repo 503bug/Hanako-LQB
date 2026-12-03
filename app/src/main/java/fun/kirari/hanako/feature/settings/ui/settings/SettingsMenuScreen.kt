@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
@@ -34,6 +35,7 @@ import `fun`.kirari.hanako.BuildConfig
 fun SettingsMenuScreen(
     onNavigateProvider: () -> Unit,
     onNavigateModel: () -> Unit,
+    onNavigateVerification: () -> Unit,
     onNavigateQuestionBank: () -> Unit,
     onNavigateAssistant: () -> Unit,
     onNavigateMore: () -> Unit,
@@ -58,6 +60,14 @@ fun SettingsMenuScreen(
                 subtitle = "为 OCR、文本、多模态分别指定提供方和模型",
                 icon = Icons.Default.Memory,
                 onClick = onNavigateModel
+            )
+        }
+        item {
+            SettingsEntryCard(
+                title = "交叉验证",
+                subtitle = "交叉验证开关与 AI 交叉核验模型",
+                icon = Icons.Default.FactCheck,
+                onClick = onNavigateVerification
             )
         }
         item {

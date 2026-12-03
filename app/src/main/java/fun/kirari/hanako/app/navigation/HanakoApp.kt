@@ -22,6 +22,7 @@ import `fun`.kirari.hanako.feature.settings.ui.provider.ProviderSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.settings.MoreSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.settings.QuestionBankSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.settings.SettingsMenuScreen
+import `fun`.kirari.hanako.feature.settings.ui.settings.VerificationSettingsScreen
 import `fun`.kirari.hanako.feature.settings.ui.update.AppUpdateDialog
 
 import android.content.Intent
@@ -343,6 +344,7 @@ fun HanakoApp(viewModel: AppViewModel) {
                                 SettingsMenuScreen(
                                     onNavigateProvider = { navController.navigate(ROUTE_SETTINGS_PROVIDER) },
                                     onNavigateModel = { navController.navigate(ROUTE_SETTINGS_MODEL) },
+                                    onNavigateVerification = { navController.navigate(ROUTE_SETTINGS_VERIFICATION) },
                                     onNavigateQuestionBank = { navController.navigate(ROUTE_SETTINGS_QUESTION_BANK) },
                                     onNavigateAssistant = { navController.navigate(ROUTE_SETTINGS_ASSISTANT) },
                                     onNavigateMore = { navController.navigate(ROUTE_SETTINGS_MORE) },
@@ -543,6 +545,16 @@ fun HanakoApp(viewModel: AppViewModel) {
                             onDetectModels = viewModel::detectProviderModels
                         )
                     }
+                    composable(ROUTE_SETTINGS_VERIFICATION) {
+                        VerificationSettingsScreen(
+                            verificationEnabled = settings.verificationEnabled,
+                            onToggleVerificationEnabled = viewModel::setVerificationEnabled,
+                            settings = settings,
+                            onUpdateVerificationAiModels = viewModel::setVerificationAiModels,
+                            onToggleFavoriteModel = viewModel::toggleFavoriteModel,
+                            onAddFavoriteModel = viewModel::addFavoriteModel
+                        )
+                    }
                     composable(ROUTE_SETTINGS_QUESTION_BANK) {
                         val questionBankStats by viewModel.questionBankStats.collectAsState()
                         val questionBankMessage by viewModel.questionBankMessage.collectAsState()
@@ -554,12 +566,6 @@ fun HanakoApp(viewModel: AppViewModel) {
                             stats = questionBankStats,
                             lastMessage = questionBankMessage,
                             onToggleEnabled = viewModel::setQuestionBankEnabled,
-                            verificationEnabled = settings.verificationEnabled,
-                            onToggleVerificationEnabled = viewModel::setVerificationEnabled,
-                            settings = settings,
-                            onUpdateVerificationAiModels = viewModel::setVerificationAiModels,
-                            onToggleFavoriteModel = viewModel::toggleFavoriteModel,
-                            onAddFavoriteModel = viewModel::addFavoriteModel,
                             onImportExcel = viewModel::importQuestionBank,
                             onExportTemplate = viewModel::exportQuestionBankTemplate,
                             onExportTemplateFallback = viewModel::shareQuestionBankTemplate,
