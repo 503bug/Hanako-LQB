@@ -200,6 +200,8 @@ data class AppSettings(
     val transcription: TranscriptionSettings = TranscriptionSettings(),
     /** 本地题库总开关：关闭后作答链路跳过本地检索，直接走 LLM。 */
     val questionBankEnabled: Boolean = true,
+    /** 交叉验证总开关：关闭后恢复旧行为（题库命中直接返回、单次模型作答）。 */
+    val verificationEnabled: Boolean = true,
     val lastResult: ProcessingResult? = null,
     val history: List<ProcessingResult> = emptyList(),
     val historyGroups: List<HistoryGroup> = emptyList(),
@@ -391,6 +393,7 @@ fun AppSettings.normalize(): AppSettings {
         schemaVersion = maxOf(schemaVersion, StorageSchema.CURRENT_APP_DATA_VERSION),
         providers = normalizedProviders,
         automation = automation.normalize(),
+        verificationEnabled = verificationEnabled,
         selectedProviderId = selectedProviderId
             ?.takeIf { candidate -> availableProviders.any { it.id == candidate } }
             ?: fallbackProvider?.id,

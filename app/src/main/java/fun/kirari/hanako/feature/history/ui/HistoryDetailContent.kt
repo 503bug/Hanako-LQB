@@ -29,6 +29,7 @@ import `fun`.kirari.hanako.core.ui.components.AnimatedAnswerVersionContent
 import `fun`.kirari.hanako.core.ui.components.AnswerActionBar
 import `fun`.kirari.hanako.core.ui.components.AnswerSwitchDirection
 import `fun`.kirari.hanako.core.ui.components.ResultContentCard
+import `fun`.kirari.hanako.core.ui.components.VerificationCard
 import `fun`.kirari.hanako.platform.clipboard.copyToClipboardWithToast
 
 @Composable
@@ -156,6 +157,14 @@ internal fun HistoryDetailContent(
                     }
                 }
             } else {
+                if (result.verifiedAnswers.isNotEmpty() && result.verification != null) {
+                    item {
+                        VerificationCard(
+                            verifiedAnswers = result.verifiedAnswers,
+                            verification = result.verification
+                        )
+                    }
+                }
                 item {
                     ResultContentCard(
                         title = "答案",

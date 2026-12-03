@@ -62,8 +62,20 @@ const val DOCUMENT_CONTEXT_MAX_CHARS = 6000
 /** 命中段落的最低覆盖率，低于该分不算相关。 */
 const val DOCUMENT_RETRIEVE_MIN_SCORE = 0.12
 
-/** 单个文档正文存储上限（字符数），超出部分截断。 */
-const val DOCUMENT_MAX_CHARS = 1_000_000
+/**
+ * 把一份新文档并入已有知识库（纯函数，供单测覆盖上传语义）：
+ * 同名文件覆盖旧的（整份替换，含切段）；不同名文件共存。
+ */
+fun DocumentData.withAddedDocument(entry: DocumentEntry, newChunks: List<DocumentChunk>): DocumentData {
+    val keptDocuments = documents.filter { it.fileName != entry.fileName }
+    val keptChunks = chunks.filter { chunk ->
+        keptDocuments.any { it.id == chunk.docId }
+    }
+    return copy(
+        documents = keptDocuments + entry,
+        chunks = keptChunks + newChunks
+    )
+}
 
 /**
 * 把正文切成段：按空行/换行分段，累积到接近 [maxChars] 切一段；

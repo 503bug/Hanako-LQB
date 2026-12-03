@@ -3,6 +3,8 @@ package `fun`.kirari.hanako.core.model
 import java.util.UUID
 import java.nio.charset.StandardCharsets
 import kotlinx.serialization.Serializable
+import `fun`.kirari.hanako.core.data.verification.SourceAnswer
+import `fun`.kirari.hanako.core.data.verification.VerificationResult
 
 @Serializable
 enum class ProcessingRoute {
@@ -48,6 +50,10 @@ data class ProcessingResult(
     val screenshotPaths: List<String> = emptyList(),
     val events: List<ProcessingEvent> = emptyList(),
     val checkpoints: List<ProcessingCheckpointSummary> = emptyList(),
+    /** 交叉验证各路独立答案（可信度已调整）；未做验证时为空。 */
+    val verifiedAnswers: List<SourceAnswer> = emptyList(),
+    /** 交叉验证结论（共识/推荐答案）；未做验证时为 null。 */
+    val verification: VerificationResult? = null,
     val lastSearchAtMillis: Long? = null,
     val lastSearchQuery: String? = null,
     val createdAtMillis: Long = System.currentTimeMillis()

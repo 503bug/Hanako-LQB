@@ -60,19 +60,10 @@ class DocumentRepository(appContext: Context) {
                     chunkCount = chunks.size,
                     addedAtMillis = System.currentTimeMillis()
                 )
-                val keptDocuments = current.documents.filter { it.fileName != fileName }
-                val keptChunks = current.chunks.filter { chunk ->
-                    keptDocuments.any { it.id == chunk.docId }
-                }
                 val newChunks = chunks.mapIndexed { index, chunkText ->
                     DocumentChunk(docId = entry.id, index = index, text = chunkText)
                 }
-                writeLocked(
-                    current.copy(
-                        documents = keptDocuments + entry,
-                        chunks = keptChunks + newChunks
-                    )
-                )
+                writeLocked(current.withAddedDocument(entry, newChunks))
                 entry
             }
         }

@@ -3,9 +3,11 @@ package `fun`.kirari.hanako.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.feature.overlay.OverlayDependencies
 import `fun`.kirari.hanako.feature.overlay.OverlayDependenciesProvider
 import `fun`.kirari.hanako.feature.overlay.window.AntiScreenshotHelper
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import ru.noties.jlatexmath.JLatexMathAndroid
 
 internal class HanakoApplication : Application(), OverlayDependenciesProvider {
@@ -23,6 +25,14 @@ internal class HanakoApplication : Application(), OverlayDependenciesProvider {
         super.onCreate()
         AntiScreenshotHelper.initialize()
         JLatexMathAndroid.init(this)
+        // PDFBox Android 版必须先调 PDFBoxResourceLoader.init(context)，否则
+        // GlyphList（glyphlist.txt）等类路径资源找不到，首次解析 PDF 时抛
+        // ExceptionInInitializerError，此后 PDFTextStripper 类被标记失败，
+        // 再解析只报 NoClassDefFoundError。初始化失败只记日志、不阻断启动，
+        // extractPdf 里还有一次懒初始化兜底。
+        runCatching { PDFBoxResourceLoader.init(this) }
+            .onSuccess { AppDebugLogStore.i("HanakoApplication", "PDFBoxResourceLoader 初始化完成") }
+            .onFailure { AppDebugLogStore.e("HanakoApplication", "PDFBoxResourceLoader 初始化失败", it) }
         container = AppContainer(applicationContext)
         instance = this
     }

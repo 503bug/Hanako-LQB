@@ -2,6 +2,22 @@ package `fun`.kirari.hanako.solve.workflow
 
 import android.content.Context
 import android.graphics.Bitmap
+import `fun`.kirari.hanako.core.data.ModelProviderConfig
+import `fun`.kirari.hanako.core.data.document.DocumentHit
+import `fun`.kirari.hanako.core.data.document.DocumentRepository
+import `fun`.kirari.hanako.core.data.document.formatDocumentContext
+import `fun`.kirari.hanako.core.data.questionbank.QuestionBankHit
+import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
+import `fun`.kirari.hanako.core.data.verification.AI_BASE_CONFIDENCE
+import `fun`.kirari.hanako.core.data.verification.SourceAnswer
+import `fun`.kirari.hanako.core.data.verification.VerificationResult
+import `fun`.kirari.hanako.core.data.verification.VerificationStatus
+import `fun`.kirari.hanako.core.data.verification.VerificationSource
+import `fun`.kirari.hanako.core.data.verification.bankConfidence
+import `fun`.kirari.hanako.core.data.verification.documentConfidence
+import `fun`.kirari.hanako.core.data.verification.extractOption
+import `fun`.kirari.hanako.core.data.verification.verifyCandidates
+import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.model.AnswerVersion
 import `fun`.kirari.hanako.core.model.AutomationActionRecord
 import `fun`.kirari.hanako.core.model.AutomationActionDelivery
@@ -10,11 +26,6 @@ import `fun`.kirari.hanako.core.model.ProcessingResult
 import `fun`.kirari.hanako.core.model.ProcessingRoute
 import `fun`.kirari.hanako.core.model.ProcessingStatus
 import `fun`.kirari.hanako.core.model.latestAnswerText
-import `fun`.kirari.hanako.core.data.document.DocumentRepository
-import `fun`.kirari.hanako.core.data.document.formatDocumentContext
-import `fun`.kirari.hanako.core.data.questionbank.QuestionBankHit
-import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
-import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.network.UnifiedLLMClient
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
 import `fun`.kirari.hanako.solve.model.AutomationResult
@@ -23,6 +34,7 @@ import `fun`.kirari.hanako.solve.model.clipboardAction
 import `fun`.kirari.hanako.solve.workflow.ProcessingPipeline
 import `fun`.kirari.hanako.solve.workflow.WorkflowContext
 import `fun`.kirari.hanako.solve.workflow.WorkflowRunner
+import `fun`.kirari.llm.core.LlmEvent
 
 internal class HanakoWorkflowFactory(
     appContext: Context,
@@ -33,6 +45,8 @@ internal class HanakoWorkflowFactory(
     private val questionBankRepository: QuestionBankRepository? = null,
     /** 本地题库总开关（AppSettings.questionBankEnabled），未提供时默认开启。 */
     private val questionBankEnabledProvider: (suspend () -> Boolean)? = null,
+    /** 交叉验证总开关（AppSettings.verificationEnabled），未提供时默认开启。 */
+    private val verificationEnabledProvider: (suspend () -> Boolean)? = null,
     /** 文档知识库（未提供或未上传文档时不走文档召回）。 */
     private val documentRepository: DocumentRepository? = null
 ) : HanakoWorkflowEngine {
@@ -71,21 +85,160 @@ internal class HanakoWorkflowFactory(
     }
 
     /**
-     * 文档知识库检索：用 OCR 文本或语音转写文本按关键词召回相关段落，
-     * 拼成给模型的参考资料；没上传文档、没命中时返回 null。
-     * 视觉模式（MULTIMODAL_DIRECT）无文本时跳过，不做额外 OCR。
+     * 文档知识库检索：用 OCR 文本或语音转写文本按关键词召回相关段落。
+     * 没上传文档、没命中时返回空列表。视觉模式（MULTIMODAL_DIRECT）无文本时跳过，不做额外 OCR。
      */
-    private suspend fun lookupDocumentContext(queryText: String?): String? {
+    private suspend fun lookupDocumentHits(queryText: String?): List<DocumentHit> {
         val text = queryText?.trim().orEmpty()
-        if (text.isBlank()) return null
-        val repository = documentRepository ?: return null
+        if (text.isBlank()) return emptyList()
+        val repository = documentRepository ?: return emptyList()
         val hits = runCatching { repository.findRelevant(text) }.getOrNull().orEmpty()
+        if (hits.isNotEmpty()) {
+            AppDebugLogStore.i(
+                "HanakoWorkflow",
+                "文档知识库命中 ${hits.size} 段（${hits.sumOf { it.chunk.text.length }} 字）"
+            )
+        }
+        return hits
+    }
+
+    /** 把召回段落拼成给模型的参考资料；无命中时返回 null。 */
+    private fun documentContextOf(hits: List<DocumentHit>): String? {
         if (hits.isEmpty()) return null
-        AppDebugLogStore.i(
-            "HanakoWorkflow",
-            "文档知识库命中 ${hits.size} 段（${hits.sumOf { it.chunk.text.length }} 字）"
-        )
         return formatDocumentContext(hits)
+    }
+
+    private suspend fun verificationEnabled(): Boolean =
+        verificationEnabledProvider?.invoke() ?: true
+
+    /** 本次作答的 AI 提供方与模型（与 AnswerAgentNode 取模型的方式一致）。 */
+    private fun aiProviderAndModel(models: ProcessingPipeline.ResolvedModels): Pair<ModelProviderConfig?, String> =
+        when (models.route) {
+            ProcessingRoute.OCR_THEN_LLM -> models.textProvider to models.textModel
+            ProcessingRoute.MULTIMODAL_DIRECT,
+            ProcessingRoute.AUDIO_AND_SCREEN -> models.visionProvider to models.visionModel
+        }
+
+    private fun isAiAvailable(models: ProcessingPipeline.ResolvedModels): Boolean {
+        val (provider, model) = aiProviderAndModel(models)
+        return provider != null && model.isNotBlank()
+    }
+
+    /** 单次非流式模型调用（只收文本，用于文档独立答案）。 */
+    private suspend fun collectModelText(
+        provider: ModelProviderConfig,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        models: ProcessingPipeline.ResolvedModels
+    ): String {
+        val text = StringBuilder()
+        unifiedClient.stream(
+            provider = provider,
+            model = model,
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            firstDeltaTimeoutMillis = models.firstDeltaTimeoutMillis,
+            trustAllHttpsCertificates = models.trustAllHttpsCertificates
+        ).collect { event ->
+            if (event is LlmEvent.TextDelta) text.append(event.text)
+        }
+        return text.toString()
+    }
+
+    /** 本地题库那路的独立答案。 */
+    private fun bankCandidate(bankHit: QuestionBankHit): SourceAnswer =
+        SourceAnswer(
+            source = VerificationSource.LOCAL_BANK,
+            answerText = bankHit.entry.formattedAnswer(),
+            option = extractOption(bankHit.entry.answer),
+            confidence = bankConfidence(bankHit.score)
+        )
+
+    /** AI 主答案那路的独立答案。 */
+    private fun aiCandidate(answerText: String): SourceAnswer =
+        SourceAnswer(
+            source = VerificationSource.AI,
+            answerText = answerText.trim(),
+            option = extractOption(answerText),
+            confidence = AI_BASE_CONFIDENCE
+        )
+
+    /**
+     * 文档那路的独立答案：用已召回段落调一次“只按资料回答”的文本模型调用；
+     * 无模型配置、调用失败或返回空时，回退到从召回段落里用正则抽选项
+     * （置信度打折并标注“段落抽取”；抽不到选项时用首段原文当答案）。
+     */
+    private suspend fun documentAnswer(
+        models: ProcessingPipeline.ResolvedModels,
+        query: String,
+        hits: List<DocumentHit>
+    ): SourceAnswer? {
+        if (hits.isEmpty()) return null
+        val context = formatDocumentContext(hits)
+        val topScore = hits.maxOf { it.score }
+        val (provider, model) = aiProviderAndModel(models)
+        if (provider != null && model.isNotBlank()) {
+            val answer = runCatching {
+                collectModelText(
+                    provider = provider,
+                    model = model,
+                    systemPrompt = "你是题目解答助手。只根据下面提供的资料回答，不要用资料以外的知识。" +
+                        "如果资料中没有答案，只回答“资料中没有”。回答先给出答案选项" +
+                        "（单选填一个字母如 A，多选填 AB，对错填 对或错；非选择题直接写答案），再简要说明依据。",
+                    userPrompt = "题目：\n$query\n\n资料：\n$context",
+                    models = models
+                )
+            }.getOrNull()?.trim().orEmpty()
+            if (answer.isNotBlank()) {
+                return SourceAnswer(
+                    source = VerificationSource.DOCUMENT,
+                    answerText = answer,
+                    option = extractOption(answer),
+                    confidence = documentConfidence(topScore, extractedFallback = false)
+                )
+            }
+        }
+        val extracted = hits.firstNotNullOfOrNull { extractOption(it.chunk.text) }
+        return if (extracted != null) {
+            val chunkText = hits.first { extractOption(it.chunk.text) == extracted }.chunk.text
+            SourceAnswer(
+                source = VerificationSource.DOCUMENT,
+                answerText = "选项 $extracted（段落抽取）\n${chunkText.take(300)}",
+                option = extracted,
+                confidence = documentConfidence(topScore, extractedFallback = true),
+                note = "段落抽取"
+            )
+        } else {
+            SourceAnswer(
+                source = VerificationSource.DOCUMENT,
+                answerText = hits.first().chunk.text,
+                option = null,
+                confidence = documentConfidence(topScore, extractedFallback = true),
+                note = "段落抽取"
+            )
+        }
+    }
+
+    /** 按选项做自动动作：选项字母/对错上球，否则写剪贴板。 */
+    private fun actionForOption(option: String): AutomationActionRecord {
+        val bubblePattern = Regex("^[A-Za-z]{1,8}$|^(对|错|√|×)$")
+        return if (bubblePattern.matches(option)) {
+            bubbleLettersAction(option.uppercase())
+        } else {
+            clipboardAction(option)
+        }
+    }
+
+    private fun verificationSummaryText(verification: VerificationResult): String = when (verification.status) {
+        VerificationStatus.ALL_AGREE ->
+            "三路一致，推荐答案：${verification.recommendedOption ?: verification.recommendedAnswerText}"
+        VerificationStatus.PARTIAL_AGREE ->
+            "部分一致，推荐答案：${verification.recommendedOption ?: verification.recommendedAnswerText}"
+        VerificationStatus.ALL_CONFLICT ->
+            "三路冲突，推荐可信度最高答案：${verification.recommendedOption ?: verification.recommendedAnswerText}"
+        VerificationStatus.NO_CHOICE ->
+            "已交叉验证（非选择题），推荐答案见验证卡片"
     }
 
     /** 本地命中时自动模式的动作：选择题（答案是选项字母/对错）上球，否则写剪贴板。 */
@@ -190,15 +343,39 @@ internal class HanakoWorkflowFactory(
         audioTranscript: String?
     ): AnswerWorkflowOutput {
         val ctx = WorkflowContext(workflowId = capturedImages.historyId)
-        // 本地题库优先，先用语音转写文本查库。
+        // 语音先查题库：只有题库一路可用（无文档、无 AI）时保留原快速返回，不调模型；
+        // 否则走交叉验证（题库 + 文档 + AI 三路收集）。
         val audioQuery = audioTranscript?.takeIf { it.isNotBlank() }
-        lookupLocalQuestionBank(audioQuery)?.let { bankHit ->
-            onProgressEvent(bankHit.progressEvent())
-            onAnswerDelta(bankHit.entry.formattedAnswer())
-            return bankAnswerOutput(bankHit, capturedImages, null, ctx)
+        val audioBankHit = audioQuery?.let { lookupLocalQuestionBank(it) }
+        if (audioBankHit != null) {
+            val docHits = lookupDocumentHits(audioQuery)
+            val sourceCount = 1 +
+                (if (docHits.isNotEmpty()) 1 else 0) +
+                (if (isAiAvailable(models)) 1 else 0)
+            if (!verificationEnabled() || sourceCount < 2) {
+                onProgressEvent(audioBankHit.progressEvent())
+                onAnswerDelta(audioBankHit.entry.formattedAnswer())
+                return bankAnswerOutput(audioBankHit, capturedImages, null, ctx)
+            }
+            return runVerifiedAnswerWorkflow(
+                models = models,
+                capturedImages = capturedImages,
+                ctx = ctx,
+                bankHit = audioBankHit,
+                docHits = docHits,
+                query = audioQuery,
+                ocrOutput = null,
+                audioTranscript = audioTranscript,
+                onAnswerDelta = onAnswerDelta,
+                onProgressEvent = onProgressEvent
+            )
         }
         val ocrOutput = if (models.route == ProcessingRoute.OCR_THEN_LLM) {
-            pipeline.validateOcrThenLlmModels(models)
+            // OCR 这步只需要 OCR 模型；文本模型只在真正调 AI 时才需要——
+            // 交叉验证可能只有题库 + 文档两路，不调模型也能完成。
+            if (!models.usingLocalOcr && (models.ocrProvider == null || models.ocrModel.isBlank())) {
+                error("请先在模型设置中配置 OCR 模型")
+            }
             val result = workflowRunner.runNode(
                 OcrNode(unifiedClient = unifiedClient, localOcrManager = localOcrManager),
                 OcrNodeInput(capturedImages = capturedImages, models = models),
@@ -207,14 +384,33 @@ internal class HanakoWorkflowFactory(
             onOcrDelta(result.output.text)
             result.output
         } else {
-            pipeline.validateVisionModels(models)
+            // 视觉模式不做 OCR：视觉模型只在真正调 AI 时才验，
+            // 题库 / 文档检索不需要模型。
             null
         }
-        // 本地题库优先：OCR 文本或语音转写不为空时先查题库，命中直接返回答案，不调 LLM。
-        // 视觉模式无文本时跳过（bankQuery 为 null），不做额外 OCR。
+        // 本地题库、文档、AI 三路收集：可用来源 ≥2 且开关开启时走交叉验证，
+        // 否则保留原行为（题库命中直接返回、不调模型；否则单次模型作答）。
         val bankQuery = ocrOutput?.text?.takeIf { it.isNotBlank() }
             ?: audioTranscript?.takeIf { it.isNotBlank() }
         val bankHit = lookupLocalQuestionBank(bankQuery)
+        val docHits = lookupDocumentHits(bankQuery)
+        val sourceCount = (if (bankHit != null) 1 else 0) +
+            (if (docHits.isNotEmpty()) 1 else 0) +
+            (if (isAiAvailable(models)) 1 else 0)
+        if (verificationEnabled() && sourceCount >= 2) {
+            return runVerifiedAnswerWorkflow(
+                models = models,
+                capturedImages = capturedImages,
+                ctx = ctx,
+                bankHit = bankHit,
+                docHits = docHits,
+                query = bankQuery,
+                ocrOutput = ocrOutput,
+                audioTranscript = audioTranscript,
+                onAnswerDelta = onAnswerDelta,
+                onProgressEvent = onProgressEvent
+            )
+        }
         if (bankHit != null) {
             val bankAnswer = bankHit.entry.formattedAnswer()
             onProgressEvent(bankHit.progressEvent())
@@ -222,7 +418,7 @@ internal class HanakoWorkflowFactory(
             return bankAnswerOutput(bankHit, capturedImages, ocrOutput, ctx)
         }
         // 文档知识库：题库没命中时，按关键词召回相关段落，随提示词一起发给模型。
-        val documentContext = lookupDocumentContext(bankQuery)
+        val documentContext = documentContextOf(docHits)
         if (!documentContext.isNullOrBlank()) {
             onProgressEvent(
                 ProcessingEvent(
@@ -230,6 +426,12 @@ internal class HanakoWorkflowFactory(
                     detail = "已把相关资料（${documentContext.length} 字）发给模型参考"
                 )
             )
+        }
+        // 单次模型作答（非验证路径）：到这里才真正需要 AI 模型，验一次。
+        if (models.route == ProcessingRoute.OCR_THEN_LLM) {
+            pipeline.validateOcrThenLlmModels(models)
+        } else {
+            pipeline.validateVisionModels(models)
         }
         val answerNode = AnswerAgentNode(
             unifiedClient = unifiedClient,
@@ -254,6 +456,91 @@ internal class HanakoWorkflowFactory(
         )
     }
 
+    /**
+     * 交叉验证作答：收集题库 / 文档 / AI 三路独立答案后投票。
+     * 只有可用来源 ≥2 时才进入（调用方已判断）；AI 不可用时只验证题库 + 文档，
+     * 不额外调模型。主答案取推荐答案全文。
+     */
+    private suspend fun runVerifiedAnswerWorkflow(
+        models: ProcessingPipeline.ResolvedModels,
+        capturedImages: CapturedImages,
+        ctx: WorkflowContext,
+        bankHit: QuestionBankHit?,
+        docHits: List<DocumentHit>,
+        query: String?,
+        ocrOutput: OcrNodeOutput?,
+        audioTranscript: String?,
+        onAnswerDelta: suspend (String) -> Unit,
+        onProgressEvent: suspend (ProcessingEvent) -> Unit
+    ): AnswerWorkflowOutput {
+        val candidates = mutableListOf<SourceAnswer>()
+        bankHit?.let {
+            candidates += bankCandidate(it)
+            onProgressEvent(it.progressEvent())
+        }
+        val documentContext = documentContextOf(docHits)
+        if (!documentContext.isNullOrBlank()) {
+            onProgressEvent(
+                ProcessingEvent(
+                    title = "文档知识库已引用",
+                    detail = "已把相关资料（${documentContext.length} 字）发给模型参考"
+                )
+            )
+        }
+        var aiAnswer: String? = null
+        if (isAiAvailable(models)) {
+            onProgressEvent(
+                ProcessingEvent(
+                    title = "正在交叉验证",
+                    detail = "已收集 ${candidates.size} 路答案，正在请模型作答"
+                )
+            )
+            val answerNode = AnswerAgentNode(
+                unifiedClient = unifiedClient,
+                onAnswerDelta = onAnswerDelta
+            )
+            val answerResult = workflowRunner.runNode(
+                answerNode,
+                AnswerNodeInput(
+                    capturedImages = capturedImages,
+                    models = models,
+                    ocrOutput = ocrOutput,
+                    audioTranscript = audioTranscript,
+                    documentContext = documentContext
+                ),
+                ctx
+            )
+            aiAnswer = answerResult.output.answer
+            if (!aiAnswer.isNullOrBlank()) candidates += aiCandidate(aiAnswer)
+        }
+        // 文档独立答案（模型只按资料回答；无模型时段落抽取回退）。
+        documentAnswer(models, query.orEmpty(), docHits)?.let { candidates += it }
+        val outcome = verifyCandidates(candidates)
+        val recommendedText = outcome.verification.recommendedAnswerText
+        if (aiAnswer.isNullOrBlank() && recommendedText.isNotBlank()) {
+            // 无 AI 流式输出时（如只有题库 + 文档），把推荐答案推给悬浮窗实时显示。
+            onAnswerDelta(recommendedText)
+        }
+        onProgressEvent(
+            ProcessingEvent(
+                title = "交叉验证完成",
+                detail = verificationSummaryText(outcome.verification)
+            )
+        )
+        return AnswerWorkflowOutput(
+            capturedImages = capturedImages,
+            ocrOutput = ocrOutput,
+            answerOutput = AnswerNodeOutput(
+                answer = recommendedText.ifBlank { aiAnswer.orEmpty() },
+                searchOutcome = null,
+                messageTraceSummary = "verified"
+            ),
+            checkpoints = ctx.checkpoints(),
+            verifiedAnswers = outcome.answers,
+            verification = outcome.verification
+        )
+    }
+
     override suspend fun runAutomationWorkflow(
         models: ProcessingPipeline.ResolvedModels,
         capturedImages: CapturedImages,
@@ -264,7 +551,11 @@ internal class HanakoWorkflowFactory(
     ): AutomationWorkflowOutput {
         val ctx = WorkflowContext(workflowId = capturedImages.historyId)
         val ocrOutput = if (models.route == ProcessingRoute.OCR_THEN_LLM) {
-            pipeline.validateOcrThenLlmModels(models)
+            // 与 runAnswerWorkflow 相同：OCR 这步只需要 OCR 模型，
+            // 题库 + 文档交叉验证不调模型也能完成，全量模型校验推迟到真正跑自动化模型前。
+            if (!models.usingLocalOcr && (models.ocrProvider == null || models.ocrModel.isBlank())) {
+                error("请先在模型设置中配置 OCR 模型")
+            }
             val result = workflowRunner.runNode(
                 OcrNode(unifiedClient = unifiedClient, localOcrManager = localOcrManager),
                 OcrNodeInput(capturedImages = capturedImages, models = models),
@@ -273,14 +564,45 @@ internal class HanakoWorkflowFactory(
             onOcrDelta(result.output.text)
             result.output
         } else {
-            pipeline.validateVisionModels(models)
             null
         }
         // 本地题库优先：与 runAnswerWorkflow 相同，命中直接把答案作为自动动作返回，不调 LLM。
+        // 但题库 + 文档两路都可用且验证开启时，先交叉验证再决定动作。
         val bankQuery = ocrOutput?.text?.takeIf { it.isNotBlank() }
             ?: audioTranscript?.takeIf { it.isNotBlank() }
         val bankHit = lookupLocalQuestionBank(bankQuery)
         if (bankHit != null) {
+            val docHits = lookupDocumentHits(bankQuery)
+            if (verificationEnabled() && docHits.isNotEmpty()) {
+                val docCandidate = documentAnswer(models, bankQuery.orEmpty(), docHits)
+                val candidates = listOfNotNull(bankCandidate(bankHit), docCandidate)
+                if (candidates.size >= 2) {
+                    val outcome = verifyCandidates(candidates)
+                    val option = outcome.verification.recommendedOption
+                    val action = if (option != null) actionForOption(option)
+                    else bankHit.toAutomationResult().action
+                    onProgressEvent(
+                        ProcessingEvent(
+                            title = "交叉验证完成",
+                            detail = verificationSummaryText(outcome.verification)
+                        )
+                    )
+                    onThoughtDelta("交叉验证：${verificationSummaryText(outcome.verification)}")
+                    return AutomationWorkflowOutput(
+                        capturedImages = capturedImages,
+                        ocrOutput = ocrOutput,
+                        automationOutput = AutomationNodeOutput(
+                            automationResult = AutomationResult(
+                                thought = "交叉验证：${verificationSummaryText(outcome.verification)}",
+                                action = action
+                            ),
+                            searchOutcome = null,
+                            toolTraceSummary = "verified_local_and_document"
+                        ),
+                        checkpoints = ctx.checkpoints()
+                    )
+                }
+            }
             val bankAutomationResult = bankHit.toAutomationResult()
             onProgressEvent(bankHit.progressEvent())
             onThoughtDelta(bankAutomationResult.thought)
@@ -294,6 +616,12 @@ internal class HanakoWorkflowFactory(
                 ),
                 checkpoints = ctx.checkpoints()
             )
+        }
+        // 跑自动化模型前才验全量模型配置（题库命中 / 题库+文档验证已在前面处理完）。
+        if (models.route == ProcessingRoute.OCR_THEN_LLM) {
+            pipeline.validateOcrThenLlmModels(models)
+        } else {
+            pipeline.validateVisionModels(models)
         }
         val automationNode = AutomationAgentNode(
             unifiedClient = unifiedClient,
@@ -312,10 +640,48 @@ internal class HanakoWorkflowFactory(
             ),
             ctx
         )
+        // 题库没命中时：文档 + 自动化模型两路可用且验证开启时，用推荐选项覆盖动作。
+        var finalAutomationResult = automationResult.output.automationResult
+        val docHits = lookupDocumentHits(bankQuery)
+        if (verificationEnabled() && docHits.isNotEmpty()) {
+            val docCandidate = documentAnswer(models, bankQuery.orEmpty(), docHits)
+            val aiText = finalAutomationResult.action?.text
+                ?: finalAutomationResult.thought
+            val aiCandidate = SourceAnswer(
+                source = VerificationSource.AI,
+                answerText = aiText,
+                option = extractOption(aiText),
+                confidence = AI_BASE_CONFIDENCE
+            )
+            val candidates = listOfNotNull(docCandidate, aiCandidate)
+            if (candidates.size >= 2) {
+                val outcome = verifyCandidates(candidates)
+                val option = outcome.verification.recommendedOption
+                if (option != null) {
+                    val verifiedAction = actionForOption(option)
+                    if (verifiedAction.text != finalAutomationResult.action?.text) {
+                        finalAutomationResult = AutomationResult(
+                            thought = "交叉验证：${verificationSummaryText(outcome.verification)}",
+                            action = verifiedAction
+                        )
+                        onProgressEvent(
+                            ProcessingEvent(
+                                title = "交叉验证完成",
+                                detail = verificationSummaryText(outcome.verification)
+                            )
+                        )
+                    }
+                }
+            }
+        }
         return AutomationWorkflowOutput(
             capturedImages = capturedImages,
             ocrOutput = ocrOutput,
-            automationOutput = automationResult.output,
+            automationOutput = AutomationNodeOutput(
+                automationResult = finalAutomationResult,
+                searchOutcome = automationResult.output.searchOutcome,
+                toolTraceSummary = automationResult.output.toolTraceSummary
+            ),
             checkpoints = ctx.checkpoints()
         )
     }
@@ -335,12 +701,17 @@ internal class HanakoWorkflowFactory(
             buildSearchEvent(output.answerOutput.searchOutcome)?.let(events::add)
         }
         events += ProcessingEvent(title = "答案完成", detail = "已生成 ${output.answerOutput.answer.length} 个字符")
+        // 交叉验证时主答案取推荐答案全文（buildAnswerResult 外的调用方只看 answer 字段）。
+        val finalAnswer = output.verification?.recommendedAnswerText?.takeIf { it.isNotBlank() }
+            ?: output.answerOutput.answer
         return base.copy(
             status = ProcessingStatus.SUCCESS,
             detail = "处理完成",
             extractedText = output.ocrOutput?.text ?: base.audioTranscript,
-            answer = output.answerOutput.answer,
-            answerVersions = listOf(AnswerVersion(output.answerOutput.answer)),
+            answer = finalAnswer,
+            answerVersions = listOf(AnswerVersion(finalAnswer)),
+            verifiedAnswers = output.verifiedAnswers,
+            verification = output.verification,
             events = events,
             lastSearchAtMillis = output.answerOutput.searchOutcome?.takeIf { it.performed }?.let { System.currentTimeMillis() },
             lastSearchQuery = output.answerOutput.searchOutcome?.keywords,

@@ -49,6 +49,7 @@ import `fun`.kirari.hanako.core.ui.components.AnswerActionBar
 import `fun`.kirari.hanako.core.ui.components.AnswerSwitchDirection
 import `fun`.kirari.hanako.core.ui.components.AnimatedAnswerVersionContent
 import `fun`.kirari.hanako.core.ui.components.ResultContentCard
+import `fun`.kirari.hanako.core.ui.components.VerificationCard
 
 @Composable
 internal fun ResultOverlaySheet(
@@ -118,6 +119,11 @@ internal fun ResultOverlaySheet(
                         ProcessingRoute.AUDIO_AND_SCREEN -> OcrResultCard(uiState, title = "语音转写")
                         ProcessingRoute.MULTIMODAL_DIRECT -> Unit
                     }
+                    VerificationCard(
+                        verifiedAnswers = uiState.result?.verifiedAnswers.orEmpty(),
+                        verification = uiState.result?.verification,
+                        working = uiState.working
+                    )
                     AnswerResultCard(
                         answerText = displayedAnswer,
                         versionCount = answerVersions.size,

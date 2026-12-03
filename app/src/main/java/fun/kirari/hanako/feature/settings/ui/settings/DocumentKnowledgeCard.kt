@@ -71,9 +71,9 @@ internal fun DocumentKnowledgeCard(
     }
 
     val statsText = if (stats.documentCount == 0) {
-        "未上传文档。支持 docx、doc、pdf、txt、md、csv。"
+        "未上传文档。支持 docx、doc、pdf、txt、md、csv；可添加多个文档，文档大小不限。"
     } else {
-        "共 ${stats.documentCount} 份文档 · ${stats.totalChars} 字 · ${stats.totalChunks} 段"
+        "共 ${stats.documentCount} 份文档 · ${stats.totalChars} 字 · ${stats.totalChunks} 段（可继续添加多个文档）"
     }
 
     MoreSettingCard(
@@ -141,7 +141,8 @@ internal fun DocumentKnowledgeCard(
             }
             Text(
                 text = "上传后答题时自动引用：模型先看文档里相关的内容再作答。" +
-                    "同名文件再次上传会覆盖旧的；扫描版 PDF（图片型）读不到文字。",
+                    "可添加多个文档，不同名文档共存；同名文件再次上传会覆盖旧的；" +
+                    "文档大小不限，大文档导入可能较慢，请耐心等待；扫描版 PDF（图片型）读不到文字。",
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
             )
