@@ -74,7 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="debug-$(date -u +%Y%m%d-%H%M)"
+          TAG="debug-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$TAG" \
             --title "Debug $TAG" \
             --notes "提交 ${GITHUB_SHA::7}，自动构建。full 含本地 OCR，lite 不含。" \
