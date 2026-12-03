@@ -1,5 +1,6 @@
 package `fun`.kirari.hanako.core.data.verification
 
+import `fun`.kirari.hanako.core.data.ModelSelection
 import kotlinx.serialization.Serializable
 import kotlin.math.min
 
@@ -8,6 +9,10 @@ import kotlin.math.min
  *
  * 参与方最多三路：本地题库、文档知识库、AI 主答案。每路先独立给出答案，
  * 再按“选项”投票：多数选项即共识；无共识时推荐可信度最高的那路。
+ *
+ * 没有题库、文档候选时（AI-only 模式），还可以用配置的额外 AI 模型
+ * （[selectExtraAiModels]）与主答案一起投票：AI 候选总数同样不超过 3 个，
+ * 主答案算 1 个，额外模型按配置顺序补。
  *
  * 可信度全部是启发式估算，不是模型给出的真实概率，UI 必须标注“估算”。
  * 公式（见 [bankConfidence] / [documentConfidence] / [AI_BASE_CONFIDENCE]
@@ -89,6 +94,40 @@ data class VerifiedOutcome(
 
 /** AI 主答案的基础可信度（启发式）。 */
 const val AI_BASE_CONFIDENCE = 0.75
+
+/** AI 候选总数上限（含主答题模型）：主答案算 1 个，额外模型按配置顺序补。 */
+const val MAX_AI_CANDIDATES = 3
+
+/**
+ * 从配置里挑额外核验模型（纯函数）：去空模型名、按（提供方，模型）去重、
+ * 跳过与主模型相同（同 providerId+model）的配置，最多补到
+ * [MAX_AI_CANDIDATES] 个 AI 候选（即最多 [MAX_AI_CANDIDATES] - 1 个额外模型）。
+ */
+fun selectExtraAiModels(
+    mainProviderId: String?,
+    mainModel: String,
+    configured: List<ModelSelection>
+): List<ModelSelection> =
+    configured
+        .filter { it.model.isNotBlank() }
+        .distinctBy { it.providerId to it.model }
+        .filterNot { it.providerId == mainProviderId && it.model == mainModel }
+        .take((MAX_AI_CANDIDATES - 1).coerceAtLeast(0))
+
+/**
+ * AI-only 模式判定（纯函数）：只有题库与文档都无候选时才用额外 AI 模型；
+ * 有任一候选时返回空列表，不多调模型（省 token）。
+ */
+fun aiOnlyExtraSelections(
+    hasBankCandidate: Boolean,
+    hasDocumentCandidate: Boolean,
+    mainProviderId: String?,
+    mainModel: String,
+    configured: List<ModelSelection>
+): List<ModelSelection> {
+    if (hasBankCandidate || hasDocumentCandidate) return emptyList()
+    return selectExtraAiModels(mainProviderId, mainModel, configured)
+}
 
 /** 题库可信度：hit.score（精确 1.0 / 包含 0.95 / 模糊 ≥0.72），封顶 0.98。 */
 fun bankConfidence(hitScore: Double): Double = min(hitScore.coerceIn(0.0, 1.0), 0.98)

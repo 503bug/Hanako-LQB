@@ -34,6 +34,8 @@ internal class WorkflowContainer(
         questionBankRepository = questionBankRepository,
         questionBankEnabledProvider = { settingsRepository.read().questionBankEnabled },
         verificationEnabledProvider = { settingsRepository.read().verificationEnabled },
+        verificationAiModelsProvider = { settingsRepository.read().verificationAiModels },
+        providersProvider = { settingsRepository.read().availableProviders() },
         documentRepository = documentRepository
     )
     private val conversationWorkflow = ConversationWorkflow(

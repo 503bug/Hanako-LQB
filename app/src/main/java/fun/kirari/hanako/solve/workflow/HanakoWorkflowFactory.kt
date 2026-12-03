@@ -3,12 +3,14 @@ package `fun`.kirari.hanako.solve.workflow
 import android.content.Context
 import android.graphics.Bitmap
 import `fun`.kirari.hanako.core.data.ModelProviderConfig
+import `fun`.kirari.hanako.core.data.ModelSelection
 import `fun`.kirari.hanako.core.data.document.DocumentHit
 import `fun`.kirari.hanako.core.data.document.DocumentRepository
 import `fun`.kirari.hanako.core.data.document.formatDocumentContext
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankHit
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.core.data.verification.AI_BASE_CONFIDENCE
+import `fun`.kirari.hanako.core.data.verification.aiOnlyExtraSelections
 import `fun`.kirari.hanako.core.data.verification.SourceAnswer
 import `fun`.kirari.hanako.core.data.verification.VerificationResult
 import `fun`.kirari.hanako.core.data.verification.VerificationStatus
@@ -36,6 +38,9 @@ import `fun`.kirari.hanako.solve.workflow.ProcessingPipeline
 import `fun`.kirari.hanako.solve.workflow.WorkflowContext
 import `fun`.kirari.hanako.solve.workflow.WorkflowRunner
 import `fun`.kirari.llm.core.LlmEvent
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** 按选项做自动动作：选项字母/对错上球，否则写剪贴板。 */
 internal fun actionForOption(option: String): AutomationActionRecord {
@@ -79,6 +84,10 @@ internal class HanakoWorkflowFactory(
     private val questionBankEnabledProvider: (suspend () -> Boolean)? = null,
     /** 交叉验证总开关（AppSettings.verificationEnabled），未提供时默认开启。 */
     private val verificationEnabledProvider: (suspend () -> Boolean)? = null,
+    /** AI 交叉核验模型配置（AppSettings.verificationAiModels），未提供时为空。 */
+    private val verificationAiModelsProvider: (suspend () -> List<ModelSelection>)? = null,
+    /** 全部提供方（按 id 解析额外核验模型），未提供时只认主模型所在提供方。 */
+    private val providersProvider: (suspend () -> List<ModelProviderConfig>)? = null,
     /** 文档知识库（未提供或未上传文档时不走文档召回）。 */
     private val documentRepository: DocumentRepository? = null
 ) : HanakoWorkflowEngine {
@@ -252,6 +261,70 @@ internal class HanakoWorkflowFactory(
         }
     }
 
+    private suspend fun verificationAiModels(): List<ModelSelection> =
+        verificationAiModelsProvider?.invoke().orEmpty()
+
+    /**
+     * AI-only 模式的额外 AI 候选（作答与自动两路共用的组装函数）。
+     *
+     * 只有题库与文档都无候选时才调额外模型；有题库/文档候选时直接返回空列表，
+     * 不多花 token。每个额外模型用 [collectModelText] 独立调一次文本调用，
+     * 问题文本与主答案同一份：OCR/语音路线用查询文本；多模态直出用模型思考
+     * 复述当查询文本（思考里一般会复述题干），不额外做 OCR；图片本身不传
+     * 给额外模型——多模态直出下额外模型只能看到思考复述，看不到原图，
+     * 质量不如直接看图的模型，这是已知限制。额外调用并行跑，单个失败/
+     * 返回空时跳过该路，不让整个验证失败；超时/失败也不阻塞主答案返回。
+     */
+    private suspend fun collectExtraAiCandidates(
+        models: ProcessingPipeline.ResolvedModels,
+        query: String?,
+        hasBankCandidate: Boolean,
+        hasDocumentCandidate: Boolean
+    ): List<SourceAnswer> {
+        val text = query?.trim().orEmpty()
+        if (text.isBlank()) return emptyList()
+        val (mainProvider, mainModel) = aiProviderAndModel(models)
+        val selections = aiOnlyExtraSelections(
+            hasBankCandidate = hasBankCandidate,
+            hasDocumentCandidate = hasDocumentCandidate,
+            mainProviderId = mainProvider?.id,
+            mainModel = mainModel,
+            configured = verificationAiModels()
+        )
+        if (selections.isEmpty()) return emptyList()
+        val providers = buildList {
+            providersProvider?.invoke()?.let { addAll(it) }
+            mainProvider?.let { add(it) }
+        }.distinctBy { it.id }
+        return coroutineScope {
+            selections.map { selection ->
+                async {
+                    val provider = providers.firstOrNull { it.id == selection.providerId }
+                        ?: return@async null
+                    runCatching {
+                        collectModelText(
+                            provider = provider,
+                            model = selection.model,
+                            systemPrompt = "你是题目解答助手。请回答下面的题目：先给出答案选项" +
+                                "（单选填一个字母如 A，多选填 AB，对错填 对或错；非选择题直接写答案），" +
+                                "再简要说明依据。",
+                            userPrompt = "题目：\n$text",
+                            models = models
+                        ).trim()
+                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { answer ->
+                        SourceAnswer(
+                            source = VerificationSource.AI,
+                            label = "AI · ${selection.model}",
+                            answerText = answer,
+                            option = extractOption(answer),
+                            confidence = AI_BASE_CONFIDENCE
+                        )
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
     private fun verificationSummaryText(verification: VerificationResult): String = when (verification.status) {
         VerificationStatus.ALL_AGREE ->
             "三路一致，推荐答案：${verification.recommendedOption ?: verification.recommendedAnswerText}"
@@ -412,13 +485,27 @@ internal class HanakoWorkflowFactory(
         }
         // 本地题库、文档、AI 三路收集：可用来源 ≥2 且开关开启时走交叉验证，
         // 否则保留原行为（题库命中直接返回、不调模型；否则单次模型作答）。
+        // AI-only 模式：题库与文档都无候选时，配置的额外 AI 模型也算一路来源。
         val bankQuery = ocrOutput?.text?.takeIf { it.isNotBlank() }
             ?: audioTranscript?.takeIf { it.isNotBlank() }
         val bankHit = lookupLocalQuestionBank(bankQuery)
         val docHits = lookupDocumentHits(bankQuery)
+        val aiOnlyExtras = if (bankHit == null && docHits.isEmpty() && isAiAvailable(models)) {
+            val (mainProvider, mainModel) = aiProviderAndModel(models)
+            aiOnlyExtraSelections(
+                hasBankCandidate = false,
+                hasDocumentCandidate = false,
+                mainProviderId = mainProvider?.id,
+                mainModel = mainModel,
+                configured = verificationAiModels()
+            )
+        } else {
+            emptyList()
+        }
         val sourceCount = (if (bankHit != null) 1 else 0) +
             (if (docHits.isNotEmpty()) 1 else 0) +
-            (if (isAiAvailable(models)) 1 else 0)
+            (if (isAiAvailable(models)) 1 else 0) +
+            (if (aiOnlyExtras.isNotEmpty()) 1 else 0)
         if (verificationEnabled() && sourceCount >= 2) {
             return runVerifiedAnswerWorkflow(
                 models = models,
@@ -537,6 +624,15 @@ internal class HanakoWorkflowFactory(
         }
         // 文档独立答案（模型只按资料回答；无模型时段落抽取回退）。
         documentAnswer(models, query.orEmpty(), docHits)?.let { candidates += it }
+        // AI-only 模式：题库与文档都无候选时，额外 AI 模型各独立作答一次再投票。
+        // 有题库/文档候选时不调（省 token）；多模态直出无查询文本时也跳过
+        // （问题只在图片里，额外模型不收图片，见 collectExtraAiCandidates 注释）。
+        candidates += collectExtraAiCandidates(
+            models = models,
+            query = query,
+            hasBankCandidate = bankHit != null,
+            hasDocumentCandidate = docHits.isNotEmpty()
+        )
         val outcome = verifyCandidates(candidates)
         val recommendedText = outcome.verification.recommendedAnswerText
         if (aiAnswer.isNullOrBlank() && recommendedText.isNotBlank()) {
@@ -702,6 +798,14 @@ internal class HanakoWorkflowFactory(
                         confidence = AI_BASE_CONFIDENCE
                     )
                 }
+                // AI-only 模式：题库与文档都无候选时，额外 AI 模型各独立作答一次再投票。
+                // 放在主 AI 候选之后：AI 之间同分破平时按候选顺序取第一个，即主答案优先。
+                candidates += collectExtraAiCandidates(
+                    models = models,
+                    query = verificationQuery,
+                    hasBankCandidate = postBankHit != null,
+                    hasDocumentCandidate = docHits.isNotEmpty()
+                )
                 if (candidates.size >= 2) {
                     val (verifiedResult, outcome) = verifiedAutomationResult(
                         verificationEnabled = verifyEnabled,
