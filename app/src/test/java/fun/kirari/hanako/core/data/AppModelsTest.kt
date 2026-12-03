@@ -44,6 +44,32 @@ class AppModelsTest {
     }
 
     @Test
+    fun verificationAiModels_normalizeTruncatesToThreeAndDedupes() {
+        val models = listOf(
+            ModelSelection(providerId = "p1", model = "m1"),
+            ModelSelection(providerId = "p1", model = "m1"),
+            ModelSelection(providerId = "p1", model = ""),
+            ModelSelection(providerId = "p2", model = "m2"),
+            ModelSelection(providerId = null, model = "m3"),
+            ModelSelection(providerId = "p3", model = "m4")
+        )
+        val normalized = AppSettings(verificationAiModels = models).normalize().verificationAiModels
+        assertEquals(
+            listOf(
+                ModelSelection(providerId = "p1", model = "m1"),
+                ModelSelection(providerId = "p2", model = "m2"),
+                ModelSelection(providerId = null, model = "m3")
+            ),
+            normalized
+        )
+    }
+
+    @Test
+    fun verificationAiModels_defaultsToEmpty() {
+        assertTrue(AppSettings().verificationAiModels.isEmpty())
+    }
+
+    @Test
     fun normalize_advancesHistoryDataSchemaForQuoteFields() {
         assertEquals(StorageSchema.CURRENT_APP_DATA_VERSION, AppSettings(schemaVersion = 2).normalize().schemaVersion)
         assertTrue(StorageSchema.ANSWER_VERSION_IDS_MIGRATION in StorageSchema.completedMigrations)
