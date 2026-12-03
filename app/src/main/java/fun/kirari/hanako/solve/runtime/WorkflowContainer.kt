@@ -2,6 +2,7 @@ package `fun`.kirari.hanako.solve.runtime
 
 import android.content.Context
 import `fun`.kirari.hanako.core.data.SettingsRepository
+import `fun`.kirari.hanako.core.data.availableProviders
 import `fun`.kirari.hanako.core.data.document.DocumentRepository
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
