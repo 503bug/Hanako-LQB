@@ -16,6 +16,7 @@ import `fun`.kirari.hanako.core.data.verification.VerificationSource
 import `fun`.kirari.hanako.core.data.verification.bankConfidence
 import `fun`.kirari.hanako.core.data.verification.documentConfidence
 import `fun`.kirari.hanako.core.data.verification.extractOption
+import `fun`.kirari.hanako.core.data.verification.VerifiedOutcome
 import `fun`.kirari.hanako.core.data.verification.verifyCandidates
 import `fun`.kirari.hanako.core.debug.AppDebugLogStore
 import `fun`.kirari.hanako.core.model.AnswerVersion
@@ -35,6 +36,37 @@ import `fun`.kirari.hanako.solve.workflow.ProcessingPipeline
 import `fun`.kirari.hanako.solve.workflow.WorkflowContext
 import `fun`.kirari.hanako.solve.workflow.WorkflowRunner
 import `fun`.kirari.llm.core.LlmEvent
+
+/** 按选项做自动动作：选项字母/对错上球，否则写剪贴板。 */
+internal fun actionForOption(option: String): AutomationActionRecord {
+    val bubblePattern = Regex("^[A-Za-z]{1,8}$|^(对|错|√|×)$")
+    return if (bubblePattern.matches(option)) {
+        bubbleLettersAction(option.uppercase())
+    } else {
+        clipboardAction(option)
+    }
+}
+
+/**
+ * 对自动动作做交叉验证（纯函数，不调模型/不读仓库，可 JVM 单测）。
+ *
+ * 复用 [verifyCandidates] 投票，不另写一套：开关关闭、候选不足 2 路时不验证，
+ * 原动作不变；有推荐选项时动作换成推荐选项（共识否则最高可信度，同分按
+ * 题库 > 文档 > AI 破平，见 verifyCandidates）；推荐选项为空（如非选择题）
+ * 时动作不变，但仍返回验证结论供结果页展示。
+ */
+internal fun verifiedAutomationResult(
+    verificationEnabled: Boolean,
+    candidates: List<SourceAnswer>,
+    original: AutomationResult
+): Pair<AutomationResult, VerifiedOutcome?> {
+    if (!verificationEnabled || candidates.size < 2) return original to null
+    val outcome = verifyCandidates(candidates)
+    val option = outcome.verification.recommendedOption ?: return original to outcome
+    val verifiedAction = actionForOption(option)
+    if (verifiedAction == original.action) return original to outcome
+    return original.copy(action = verifiedAction) to outcome
+}
 
 internal class HanakoWorkflowFactory(
     appContext: Context,
@@ -217,16 +249,6 @@ internal class HanakoWorkflowFactory(
                 confidence = documentConfidence(topScore, extractedFallback = true),
                 note = "段落抽取"
             )
-        }
-    }
-
-    /** 按选项做自动动作：选项字母/对错上球，否则写剪贴板。 */
-    private fun actionForOption(option: String): AutomationActionRecord {
-        val bubblePattern = Regex("^[A-Za-z]{1,8}$|^(对|错|√|×)$")
-        return if (bubblePattern.matches(option)) {
-            bubbleLettersAction(option.uppercase())
-        } else {
-            clipboardAction(option)
         }
     }
 
@@ -599,7 +621,9 @@ internal class HanakoWorkflowFactory(
                             searchOutcome = null,
                             toolTraceSummary = "verified_local_and_document"
                         ),
-                        checkpoints = ctx.checkpoints()
+                        checkpoints = ctx.checkpoints(),
+                        verifiedAnswers = outcome.answers,
+                        verification = outcome.verification
                     )
                 }
             }
@@ -640,30 +664,58 @@ internal class HanakoWorkflowFactory(
             ),
             ctx
         )
-        // 题库没命中时：文档 + 自动化模型两路可用且验证开启时，用推荐选项覆盖动作。
+        // 自动化模型跑完后再验证：题库 / 文档 / AI 三路收集后投票，复用
+        // runAnswerWorkflow 的同一套 verifyCandidates（不另写投票）。
+        // 查询文本优先用 OCR/语音文本；多模态直出没有文本时，用模型自己的思考
+        // 复述当查询（思考里一般会复述题干，题库包含匹配、文档关键词召回都能用；
+        // 多模态直出不额外做 OCR，AI 跑之前的文档召回仍按原样跳过）。
         var finalAutomationResult = automationResult.output.automationResult
-        val docHits = lookupDocumentHits(bankQuery)
-        if (verificationEnabled() && docHits.isNotEmpty()) {
-            val docCandidate = documentAnswer(models, bankQuery.orEmpty(), docHits)
-            val aiText = finalAutomationResult.action?.text
-                ?: finalAutomationResult.thought
-            val aiCandidate = SourceAnswer(
-                source = VerificationSource.AI,
-                answerText = aiText,
-                option = extractOption(aiText),
-                confidence = AI_BASE_CONFIDENCE
-            )
-            val candidates = listOfNotNull(docCandidate, aiCandidate)
-            if (candidates.size >= 2) {
-                val outcome = verifyCandidates(candidates)
-                val option = outcome.verification.recommendedOption
-                if (option != null) {
-                    val verifiedAction = actionForOption(option)
-                    if (verifiedAction.text != finalAutomationResult.action?.text) {
-                        finalAutomationResult = AutomationResult(
-                            thought = "交叉验证：${verificationSummaryText(outcome.verification)}",
-                            action = verifiedAction
-                        )
+        var verifiedAnswers: List<SourceAnswer> = emptyList()
+        var verification: VerificationResult? = null
+        val verifyEnabled = verificationEnabled()
+        if (verifyEnabled) {
+            val verificationQuery = bankQuery
+                ?: finalAutomationResult.thought.takeIf { it.isNotBlank() }
+            if (!verificationQuery.isNullOrBlank()) {
+                // 多模态直出：AI 跑之前没文本可查，现在用思考复述补查一次题库。
+                // OCR/语音路线前面已查过且未命中，重复查不到，不再查。
+                val postBankHit = if (bankQuery == null) {
+                    lookupLocalQuestionBank(verificationQuery)
+                } else {
+                    null
+                }
+                val docHits = lookupDocumentHits(verificationQuery)
+                val candidates = mutableListOf<SourceAnswer>()
+                postBankHit?.let { candidates += bankCandidate(it) }
+                documentAnswer(models, verificationQuery, docHits)?.let { candidates += it }
+                val aiText = finalAutomationResult.action?.text
+                    ?: finalAutomationResult.thought
+                // AI 那路的选项以工具调用的动作为准（多模态直出里就是上球字母），
+                // 没动作时才从思考文本里抽。
+                val aiOption = extractOption(finalAutomationResult.action?.text)
+                    ?: extractOption(finalAutomationResult.thought)
+                if (aiText.isNotBlank()) {
+                    candidates += SourceAnswer(
+                        source = VerificationSource.AI,
+                        answerText = finalAutomationResult.thought.ifBlank { aiText },
+                        option = aiOption,
+                        confidence = AI_BASE_CONFIDENCE
+                    )
+                }
+                if (candidates.size >= 2) {
+                    val (verifiedResult, outcome) = verifiedAutomationResult(
+                        verificationEnabled = verifyEnabled,
+                        candidates = candidates,
+                        original = finalAutomationResult
+                    )
+                    verifiedAnswers = outcome?.answers.orEmpty()
+                    verification = outcome?.verification
+                    if (outcome != null) {
+                        if (verifiedResult.action != finalAutomationResult.action) {
+                            finalAutomationResult = verifiedResult.copy(
+                                thought = "交叉验证：${verificationSummaryText(outcome.verification)}"
+                            )
+                        }
                         onProgressEvent(
                             ProcessingEvent(
                                 title = "交叉验证完成",
@@ -682,7 +734,9 @@ internal class HanakoWorkflowFactory(
                 searchOutcome = automationResult.output.searchOutcome,
                 toolTraceSummary = automationResult.output.toolTraceSummary
             ),
-            checkpoints = ctx.checkpoints()
+            checkpoints = ctx.checkpoints(),
+            verifiedAnswers = verifiedAnswers,
+            verification = verification
         )
     }
 
@@ -757,6 +811,8 @@ internal class HanakoWorkflowFactory(
             } else {
                 AutomationActionDelivery.PENDING
             },
+            verifiedAnswers = output.verifiedAnswers,
+            verification = output.verification,
             events = events,
             lastSearchAtMillis = output.automationOutput.searchOutcome?.takeIf { it.performed }?.let { System.currentTimeMillis() },
             lastSearchQuery = output.automationOutput.searchOutcome?.keywords,
