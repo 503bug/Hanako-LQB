@@ -13,9 +13,6 @@ import java.io.InputStream
 /** 文档解析失败时抛出的异常。 */
 class DocumentExtractException(message: String) : Exception(message)
 
-/** 单个上传文件读取上限（20MB），超了直接报错，避免大文件把内存撑爆。 */
-const val DOCUMENT_MAX_FILE_BYTES = 20 * 1024 * 1024
-
 /**
  * PDFBox 的懒初始化兜底（幂等）。
  *
@@ -47,7 +44,9 @@ fun ensurePdfBoxInitialized(context: Context?) {
  * @param context 用于 PDFBox 懒初始化；传 null 时跳过兜底（仍可解析非 PDF）。
  */
 fun extractDocumentText(input: InputStream, fileName: String, context: Context? = null): String {
-    val bytes = readCapped(input)
+    // 大小不限：不再设文件字节上限、正文字符截断，整份读入后切段存本地。
+    // 大文档导入会变慢（解析 + 切段 + 写 JSON），UI 文案已注明。
+    val bytes = readAll(input)
     val ext = fileName.substringAfterLast('.', "").lowercase()
     val text = when (ext) {
         "docx" -> extractDocx(ByteArrayInputStream(bytes))
@@ -62,24 +61,15 @@ fun extractDocumentText(input: InputStream, fileName: String, context: Context? 
     if (cleaned.isBlank()) {
         throw DocumentExtractException("文件里没有读到文字（可能是扫描版 PDF 或空文件）")
     }
-    return if (cleaned.length > DOCUMENT_MAX_CHARS) {
-        cleaned.substring(0, DOCUMENT_MAX_CHARS)
-    } else {
-        cleaned
-    }
+    return cleaned
 }
 
-private fun readCapped(input: InputStream): ByteArray {
+private fun readAll(input: InputStream): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     val buf = ByteArray(8192)
-    var total = 0
     while (true) {
         val n = input.read(buf)
         if (n < 0) break
-        total += n
-        if (total > DOCUMENT_MAX_FILE_BYTES) {
-            throw DocumentExtractException("文件过大（超过 20MB），请拆小后上传")
-        }
         out.write(buf, 0, n)
     }
     return out.toByteArray()
