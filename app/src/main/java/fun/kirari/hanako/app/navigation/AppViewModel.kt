@@ -106,6 +106,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsEditorController.setVerificationEnabled(enabled)
     }
 
+    fun setVerificationAiModels(models: List<ModelSelection>) {
+        settingsEditorController.setVerificationAiModels(models)
+    }
+
+    fun addFavoriteModel(providerId: String, modelId: String) {
+        settingsEditorController.addFavoriteModel(providerId, modelId)
+    }
+
     fun importQuestionBank(uri: Uri, replace: Boolean) {
         questionBankController.importExcel(uri, replace)
     }

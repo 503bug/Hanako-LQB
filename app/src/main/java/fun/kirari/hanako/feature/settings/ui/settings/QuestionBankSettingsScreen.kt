@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import `fun`.kirari.hanako.core.data.AppSettings
+import `fun`.kirari.hanako.core.data.ModelSelection
 import `fun`.kirari.hanako.core.data.document.DocumentEntry
 import `fun`.kirari.hanako.core.data.document.DocumentStats
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankStats
@@ -29,6 +31,10 @@ fun QuestionBankSettingsScreen(
     onToggleEnabled: (Boolean) -> Unit,
     verificationEnabled: Boolean,
     onToggleVerificationEnabled: (Boolean) -> Unit,
+    settings: AppSettings,
+    onUpdateVerificationAiModels: (List<ModelSelection>) -> Unit,
+    onToggleFavoriteModel: (String, String) -> Unit,
+    onAddFavoriteModel: (String, String) -> Unit,
     onImportExcel: (Uri, Boolean) -> Unit,
     onExportTemplate: (Uri) -> Unit,
     onExportTemplateFallback: () -> Unit,
@@ -77,6 +83,15 @@ fun QuestionBankSettingsScreen(
             VerificationSettingsCard(
                 enabled = verificationEnabled,
                 onToggleEnabled = onToggleVerificationEnabled
+            )
+        }
+        item {
+            VerificationAiModelsCard(
+                settings = settings,
+                models = settings.verificationAiModels,
+                onUpdateModels = onUpdateVerificationAiModels,
+                onToggleFavoriteModel = onToggleFavoriteModel,
+                onAddFavoriteModel = onAddFavoriteModel
             )
         }
         item { Spacer(modifier = Modifier.height(80.dp)) }

@@ -213,6 +213,12 @@ internal class SettingsEditorController(
         }
     }
 
+    fun setVerificationAiModels(models: List<ModelSelection>) {
+        scope.launch {
+            repository.update { it.copy(verificationAiModels = models) }
+        }
+    }
+
     private fun remapSelection(
         selection: ModelSelection,
         providers: List<ModelProviderConfig>,

@@ -202,6 +202,13 @@ data class AppSettings(
     val questionBankEnabled: Boolean = true,
     /** 交叉验证总开关：关闭后恢复旧行为（题库命中直接返回、单次模型作答）。 */
     val verificationEnabled: Boolean = true,
+    /**
+     * AI 交叉核验模型（最多 [MAX_VERIFICATION_AI_MODELS] 个）：
+     * 没有题库命中且文档无命中时（AI-only 模式），用这些模型与主答题模型
+     * 各独立作答一次再投票；有题库/文档候选时不调它们（省 token）。
+     * 空列表 = 不做 AI-only 核验，只走原有三路。
+     */
+    val verificationAiModels: List<ModelSelection> = emptyList(),
     val lastResult: ProcessingResult? = null,
     val history: List<ProcessingResult> = emptyList(),
     val historyGroups: List<HistoryGroup> = emptyList(),
@@ -394,6 +401,7 @@ fun AppSettings.normalize(): AppSettings {
         providers = normalizedProviders,
         automation = automation.normalize(),
         verificationEnabled = verificationEnabled,
+        verificationAiModels = normalizeVerificationAiModels(verificationAiModels),
         selectedProviderId = selectedProviderId
             ?.takeIf { candidate -> availableProviders.any { it.id == candidate } }
             ?: fallbackProvider?.id,
@@ -525,3 +533,17 @@ private fun ModelSelection.normalizeTranscription(
 }
 
 fun ModelSelection.isLocalOcrSelection(): Boolean = providerId == LOCAL_OCR_PROVIDER_ID
+
+/** AI 交叉核验模型上限（含主答题模型在内，AI 候选总数不超过该数）。 */
+const val MAX_VERIFICATION_AI_MODELS = 3
+
+/**
+ * AI 交叉核验模型归一化（纯函数）：去空模型名、按（提供方，模型）去重、
+ * 截断到 [MAX_VERIFICATION_AI_MODELS] 个。提供方被删时不自动改指，
+ * 作答时按 id 找不到提供方就跳过该路。
+ */
+fun normalizeVerificationAiModels(models: List<ModelSelection>): List<ModelSelection> =
+    models
+        .filter { it.model.isNotBlank() }
+        .distinctBy { it.providerId to it.model }
+        .take(MAX_VERIFICATION_AI_MODELS)

@@ -2,6 +2,7 @@ package `fun`.kirari.hanako.solve.runtime
 
 import android.content.Context
 import `fun`.kirari.hanako.core.data.SettingsRepository
+import `fun`.kirari.hanako.core.data.availableProviders
 import `fun`.kirari.hanako.core.data.document.DocumentRepository
 import `fun`.kirari.hanako.core.data.questionbank.QuestionBankRepository
 import `fun`.kirari.hanako.platform.capture.ocr.LocalOcrManager
@@ -34,6 +35,8 @@ internal class WorkflowContainer(
         questionBankRepository = questionBankRepository,
         questionBankEnabledProvider = { settingsRepository.read().questionBankEnabled },
         verificationEnabledProvider = { settingsRepository.read().verificationEnabled },
+        verificationAiModelsProvider = { settingsRepository.read().verificationAiModels },
+        providersProvider = { settingsRepository.read().availableProviders() },
         documentRepository = documentRepository
     )
     private val conversationWorkflow = ConversationWorkflow(

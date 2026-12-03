@@ -1,5 +1,6 @@
 package `fun`.kirari.hanako.core.data.verification
 
+import `fun`.kirari.hanako.core.data.ModelSelection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -149,5 +150,93 @@ class VerificationTest {
         val outcome = verifyCandidates(emptyList())
         assertEquals(VerificationStatus.NO_CHOICE, outcome.verification.status)
         assertTrue(outcome.answers.isEmpty())
+    }
+
+    // ---- AI-only mode: extra AI models ----
+
+    private fun aiLabeled(option: String, model: String) = SourceAnswer(
+        source = VerificationSource.AI,
+        label = "AI · $model",
+        answerText = "答案：$option",
+        option = option,
+        confidence = AI_BASE_CONFIDENCE
+    )
+
+    @Test
+    fun `three AI candidates two agree is PARTIAL_AGREE with consensus`() {
+        val outcome = verifyCandidates(
+            listOf(ai("A"), aiLabeled("A", "model-b"), aiLabeled("B", "model-c"))
+        )
+        assertEquals(VerificationStatus.PARTIAL_AGREE, outcome.verification.status)
+        assertEquals("A", outcome.verification.consensusOption)
+        assertEquals("A", outcome.verification.recommendedOption)
+        // 两路一致的 AI 各 +0.15 → 0.90；冲突那路降至 0.45。
+        closeTo(outcome.answers[0].confidence, 0.90)
+        closeTo(outcome.answers[1].confidence, 0.90)
+        closeTo(outcome.answers[2].confidence, 0.45)
+    }
+
+    @Test
+    fun `three AI candidates all agree is ALL_AGREE main answer first on tie`() {
+        val main = SourceAnswer(
+            source = VerificationSource.AI,
+            answerText = "主模型答案：A",
+            option = "A",
+            confidence = AI_BASE_CONFIDENCE
+        )
+        val outcome = verifyCandidates(
+            listOf(
+                main,
+                aiLabeled("A", "model-b").copy(answerText = "模型 b 答案：A"),
+                aiLabeled("A", "model-c").copy(answerText = "模型 c 答案：A")
+            )
+        )
+        assertEquals(VerificationStatus.ALL_AGREE, outcome.verification.status)
+        assertEquals("A", outcome.verification.recommendedOption)
+        // 三路同分（0.90），按候选顺序稳定取第一个，即主答案的全文。
+        assertEquals("主模型答案：A", outcome.verification.recommendedAnswerText)
+    }
+
+    @Test
+    fun `selectExtraAiModels caps at two extras and skips main model`() {
+        val configured = listOf(
+            ModelSelection(providerId = "p1", model = "main"),
+            ModelSelection(providerId = "p1", model = "main"),
+            ModelSelection(providerId = "p2", model = "extra-a"),
+            ModelSelection(providerId = "p2", model = ""),
+            ModelSelection(providerId = "p3", model = "extra-b"),
+            ModelSelection(providerId = "p4", model = "extra-c")
+        )
+        assertEquals(
+            listOf(
+                ModelSelection(providerId = "p2", model = "extra-a"),
+                ModelSelection(providerId = "p3", model = "extra-b")
+            ),
+            selectExtraAiModels(mainProviderId = "p1", mainModel = "main", configured = configured)
+        )
+    }
+
+    @Test
+    fun `aiOnlyExtraSelections returns empty when bank or document has a candidate`() {
+        val configured = listOf(ModelSelection(providerId = "p2", model = "extra-a"))
+        assertTrue(
+            aiOnlyExtraSelections(
+                hasBankCandidate = true, hasDocumentCandidate = false,
+                mainProviderId = "p1", mainModel = "main", configured = configured
+            ).isEmpty()
+        )
+        assertTrue(
+            aiOnlyExtraSelections(
+                hasBankCandidate = false, hasDocumentCandidate = true,
+                mainProviderId = "p1", mainModel = "main", configured = configured
+            ).isEmpty()
+        )
+        assertEquals(
+            configured,
+            aiOnlyExtraSelections(
+                hasBankCandidate = false, hasDocumentCandidate = false,
+                mainProviderId = "p1", mainModel = "main", configured = configured
+            )
+        )
     }
 }
