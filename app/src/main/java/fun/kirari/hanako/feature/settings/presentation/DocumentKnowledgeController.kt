@@ -66,7 +66,7 @@ internal class DocumentKnowledgeController(
                 val format = fileName.substringAfterLast('.', "").lowercase()
                 val text = withContext(Dispatchers.IO) {
                     appContext.contentResolver.openInputStream(uri)?.use { input ->
-                        extractDocumentText(input, fileName)
+                        extractDocumentText(input, fileName, appContext)
                     } ?: throw DocumentExtractException("打不开这个文件")
                 }
                 repository.addDocument(fileName, format, text)

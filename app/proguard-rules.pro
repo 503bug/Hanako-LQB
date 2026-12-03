@@ -77,6 +77,13 @@
 
 # 文档知识库：PDFBox Android 版（tom-roush）与旧版 Word（poi-scratchpad）。
 # PDFBox 用反射与 ServiceLoader 找字体/解析器，R8 静态分析看不到，整体保留。
+# 根因记录（2026-12-03 真机日志）：PDF 上传失败 GlyphList
+# 'com/tom_roush/pdfbox/resources/glyphlist/glyphlist.txt' not found →
+# ExceptionInInitializerError，之后 PDFTextStripper 只报 NoClassDefFoundError。
+# 该资源是类路径资源，R8/资源收缩都无法按名保留，修复靠运行时初始化：
+# HanakoApplication.onCreate 调 PDFBoxResourceLoader.init(context)，
+# extractPdf 前再做一次幂等懒初始化兜底；这里的 -keep 只防类被混淆/删除。
+-keep class com.tom_roush.pdfbox.util.PDFBoxResourceLoader { *; }
 -keep class com.tom_roush.pdfbox.** { *; }
 -keep class com.tom_roush.fontbox.** { *; }
 -keep class com.tom_roush.harmony.** { *; }
