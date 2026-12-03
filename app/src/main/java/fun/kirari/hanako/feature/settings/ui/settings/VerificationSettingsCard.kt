@@ -38,7 +38,7 @@ import `fun`.kirari.hanako.feature.settings.ui.model.components.ModelPickerDialo
 import `fun`.kirari.hanako.feature.settings.ui.provider.ProviderSelectDialog
 
 /**
- * 模型交叉验证卡片（设置菜单 → 本地题库页）。
+ * 模型交叉验证卡片（设置菜单 → 交叉验证页）。
  *
  * 开关绑定 AppSettings.verificationEnabled，经 SettingsRepository 持久化，
  * 作答链路每次通过 verificationEnabledProvider 实时读取，改完立即生效，

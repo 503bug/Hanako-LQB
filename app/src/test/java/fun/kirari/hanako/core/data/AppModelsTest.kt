@@ -44,21 +44,25 @@ class AppModelsTest {
     }
 
     @Test
-    fun verificationAiModels_normalizeTruncatesToThreeAndDedupes() {
+    fun verificationAiModels_normalizeTruncatesToFiveAndDedupes() {
         val models = listOf(
             ModelSelection(providerId = "p1", model = "m1"),
             ModelSelection(providerId = "p1", model = "m1"),
             ModelSelection(providerId = "p1", model = ""),
             ModelSelection(providerId = "p2", model = "m2"),
             ModelSelection(providerId = null, model = "m3"),
-            ModelSelection(providerId = "p3", model = "m4")
+            ModelSelection(providerId = "p3", model = "m4"),
+            ModelSelection(providerId = "p4", model = "m5"),
+            ModelSelection(providerId = "p5", model = "m6")
         )
         val normalized = AppSettings(verificationAiModels = models).normalize().verificationAiModels
         assertEquals(
             listOf(
                 ModelSelection(providerId = "p1", model = "m1"),
                 ModelSelection(providerId = "p2", model = "m2"),
-                ModelSelection(providerId = null, model = "m3")
+                ModelSelection(providerId = null, model = "m3"),
+                ModelSelection(providerId = "p3", model = "m4"),
+                ModelSelection(providerId = "p4", model = "m5")
             ),
             normalized
         )
