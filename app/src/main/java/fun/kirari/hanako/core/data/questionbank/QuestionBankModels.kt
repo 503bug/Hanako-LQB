@@ -25,14 +25,6 @@ val sourceRow: Int = 0
 val isChoice: Boolean
     get() = options.any { it.isNotBlank() }
 
-/** 兼容旧字段：选项A-F（按列表顺序取）。 */
-val optionA: String get() = options.getOrElse(0) { "" }
-val optionB: String get() = options.getOrElse(1) { "" }
-val optionC: String get() = options.getOrElse(2) { "" }
-val optionD: String get() = options.getOrElse(3) { "" }
-val optionE: String get() = options.getOrElse(4) { "" }
-val optionF: String get() = options.getOrElse(5) { "" }
-
 /** 作答面板里展示的答案文本，带来源标记。 */
 fun formattedAnswer(): String = buildString {
 if (questionType.isNotBlank()) {

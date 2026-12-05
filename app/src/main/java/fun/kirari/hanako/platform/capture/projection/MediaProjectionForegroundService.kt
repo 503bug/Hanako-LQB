@@ -118,10 +118,6 @@ object ProjectionSessionManager {
     private val _sessionActive = MutableStateFlow(false)
     val sessionActive: StateFlow<Boolean> = _sessionActive
 
-    /** 是否持有一个只用于录音的投影会话。 */
-    private val _audioSessionActive = MutableStateFlow(false)
-    val audioSessionActive: StateFlow<Boolean> = _audioSessionActive
-
     @Volatile
     private var mediaProjection: MediaProjection? = null
     @Volatile
@@ -181,7 +177,6 @@ object ProjectionSessionManager {
         virtualDisplay = localDisplay
         callback = localCallback
         audioOnly = false
-        _audioSessionActive.value = false
         _sessionActive.value = true
     }
 
@@ -215,7 +210,6 @@ object ProjectionSessionManager {
         width = 0
         height = 0
         _sessionActive.value = false
-        _audioSessionActive.value = true
         AppDebugLogStore.i(TAG, "audio-only projection session started")
     }
 
@@ -274,7 +268,6 @@ object ProjectionSessionManager {
         width = 0
         height = 0
         _sessionActive.value = false
-        _audioSessionActive.value = false
     }
 
     private fun waitForImage(reader: ImageReader): Image? {
