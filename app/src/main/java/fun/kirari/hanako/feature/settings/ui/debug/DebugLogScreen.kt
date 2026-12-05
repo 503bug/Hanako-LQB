@@ -1,7 +1,5 @@
 package `fun`.kirari.hanako.feature.settings.ui.debug
 
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
