@@ -22,7 +22,94 @@ fun parseImportedProviderConfig(raw: String): ImportedProviderConfig? {
 
     parseNewApiChannelConn(text)?.let { return it }
     parseAiProvider(text)?.let { return it }
+    parseFreeTextProvider(text)?.let { return it }
     return null
+}
+
+fun normalizeProviderBaseUrl(raw: String): String {
+    val suffixes = listOf(
+        "/v1/chat/completions",
+        "/v1/completions",
+        "/v1/models",
+        "/v1/messages",
+        "/chat/completions",
+        "/completions",
+        "/models",
+        "/messages"
+    )
+
+    var result = raw.trim().trimEnd('/')
+    var stripped: Boolean
+
+    do {
+        stripped = false
+        result = result.trimEnd('/')
+        val lower = result.lowercase()
+
+        for (suffix in suffixes) {
+            if (lower.endsWith(suffix)) {
+                val actualSuffix = result.substring(result.length - suffix.length)
+                result = result.removeSuffix(actualSuffix).trimEnd('/')
+                stripped = true
+                break
+            }
+        }
+    } while (stripped)
+
+    val schemeHostOnly = Regex("^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]+$")
+    return if (schemeHostOnly.matches(result)) "$result/v1" else result
+}
+
+private fun parseFreeTextProvider(text: String): ImportedProviderConfig? {
+    val url = extractProviderUrl(text) ?: return null
+    val apiKey = extractApiKey(text, url) ?: return null
+    val host = extractProviderHost(url)
+    return ImportedProviderConfig(
+        kind = ProviderKind.OPENAI_COMPATIBLE,
+        name = extractProviderName(text, host),
+        baseUrl = normalizeProviderBaseUrl(url),
+        apiKey = apiKey
+    )
+}
+
+private fun extractProviderUrl(text: String): String? {
+    val candidates = Regex("""https?://[^\s"'<>\]]+""").findAll(text)
+        .map { it.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
+        .filter { it.isNotBlank() }
+        .toList()
+    if (candidates.isEmpty()) return null
+    return candidates.firstOrNull { url ->
+        url.contains("/v1") || extractProviderHost(url).contains("api")
+    } ?: candidates.first()
+}
+
+private fun extractProviderHost(url: String): String {
+    val host = runCatching { java.net.URI(url).host }.getOrNull()
+        ?: url.substringAfter("://", "").substringBefore("/").substringBefore(":")
+            .substringBefore("?").substringBefore("#")
+    return (host ?: "").lowercase().removePrefix("www.")
+}
+
+private fun extractProviderName(text: String, fallback: String): String {
+    val labeled = Regex("""(?i)(?:^|(?<=[\s"'{,\n]))(?:name|名称)\s*[:=：]\s*["']?([^\r\n"']{1,40})""")
+        .find(text)?.groupValues?.getOrNull(1)
+        ?.trim()?.trimEnd('"', '\'', ',', ';')?.takeIf { it.isNotBlank() }
+    return labeled ?: fallback
+}
+
+private fun extractApiKey(text: String, urlInText: String): String? {
+    val labeled = Regex("""(?i)(?:api[ _-]?key|密钥|(?:^|(?<=[\s"'{,]))key)\s*[:=：]\s*(?:bearer\s+)?["']?([A-Za-z0-9_\-./+]{16,})""")
+    labeled.findAll(text)
+        .mapNotNull { it.groupValues.getOrNull(1)?.trimEnd('"', '\'', '.', ',', ';', ':', '!', '?', ')', ']', '}') }
+        .firstOrNull { it.isNotBlank() && !it.contains('/') }
+        ?.let { return it }
+
+    val token = Regex("""[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}|[A-Za-z0-9_\-]{24,}""")
+    val candidates = token.findAll(text).map { it.value }
+        .filter { !urlInText.contains(it) && !it.all(Char::isDigit) && !it.all(Char::isLetter) }
+        .toList()
+    return candidates.firstOrNull { t -> listOf("sk-", "gnk-", "fm_", "app-", "key-").any(t::startsWith) }
+        ?: candidates.maxByOrNull { it.length }
 }
 
 private fun parseNewApiChannelConn(raw: String): ImportedProviderConfig? {
@@ -34,7 +121,7 @@ private fun parseNewApiChannelConn(raw: String): ImportedProviderConfig? {
     return ImportedProviderConfig(
         kind = ProviderKind.OPENAI_COMPATIBLE,
         name = root["name"]?.jsonPrimitive?.contentOrNull?.trim().takeUnless { it.isNullOrBlank() } ?: "NewAPI",
-        baseUrl = baseUrl,
+        baseUrl = normalizeProviderBaseUrl(baseUrl),
         apiKey = apiKey
     )
 }
@@ -56,7 +143,7 @@ private fun parseAiProvider(raw: String): ImportedProviderConfig? {
     return ImportedProviderConfig(
         kind = providerKindFromImportedType(providerType, useResponseApi),
         name = root["name"]?.jsonPrimitive?.contentOrNull?.trim(),
-        baseUrl = baseUrl,
+        baseUrl = normalizeProviderBaseUrl(baseUrl),
         apiKey = apiKey
     )
 }

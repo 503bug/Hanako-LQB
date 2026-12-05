@@ -75,6 +75,147 @@ class ProviderImportParserTest {
         assertNull(parseImportedProviderConfig("""{"newapi_channel_conn":true,"url":"","key":"x"}"""))
     }
 
+@Test
+fun normalizeProviderBaseUrl_stripsEndpointSuffixes() {
+    assertEquals(
+        "https://api.example.com/v1",
+        normalizeProviderBaseUrl("https://api.example.com/v1/chat/completions")
+    )
+    assertEquals(
+        "https://api.example.com/v1",
+        normalizeProviderBaseUrl("https://api.example.com/v1/models/")
+    )
+    assertEquals(
+        "https://api.example.com/v1",
+        normalizeProviderBaseUrl("https://api.example.com/chat/completions")
+    )
+    assertEquals(
+        "https://api.example.com/v1",
+        normalizeProviderBaseUrl("https://api.example.com/v1/")
+    )
+}
+
+@Test
+fun normalizeProviderBaseUrl_appendsV1WhenNoPath() {
+    assertEquals(
+        "https://api.example.com/v1",
+        normalizeProviderBaseUrl("https://api.example.com")
+    )
+    assertEquals(
+        "https://api.example.com/v1",
+        normalizeProviderBaseUrl("https://api.example.com/")
+    )
+}
+
+@Test
+fun normalizeProviderBaseUrl_keepsOtherPaths() {
+    assertEquals(
+        "https://api.example.com/api/v2",
+        normalizeProviderBaseUrl("https://api.example.com/api/v2")
+    )
+    assertEquals(
+        "https://api.example.com/v1beta",
+        normalizeProviderBaseUrl("https://api.example.com/v1beta")
+    )
+}
+
+@Test
+fun parseImportedProviderConfig_parsesFreeTextWithLabeledKey() {
+    val parsed = requireNotNull(
+        parseImportedProviderConfig(
+            "接口地址：https://api.example.com/v1\nAPI Key: sk-test1234567890abcdef"
+        )
+    )
+    assertEquals(ProviderKind.OPENAI_COMPATIBLE, parsed.kind)
+    assertEquals("https://api.example.com/v1", parsed.baseUrl)
+    assertEquals("sk-test1234567890abcdef", parsed.apiKey)
+    assertEquals("api.example.com", parsed.name)
+}
+
+@Test
+fun parseImportedProviderConfig_parsesFreeTextWithUnlabeledKey() {
+    val token = "gnk-abcdef1234567890abcdef12345678"
+    val parsed = requireNotNull(
+        parseImportedProviderConfig(
+            "https://api.example.com/v1\n$token"
+        )
+    )
+    assertEquals(ProviderKind.OPENAI_COMPATIBLE, parsed.kind)
+    assertEquals("https://api.example.com/v1", parsed.baseUrl)
+    assertEquals(token, parsed.apiKey)
+    assertEquals("api.example.com", parsed.name)
+}
+
+@Test
+fun parseImportedProviderConfig_parsesFreeTextWithNonSkPrefix() {
+    val gnkParsed = requireNotNull(
+        parseImportedProviderConfig(
+            "接口地址：https://api.example.com/v1\nAPI Key: gnk-abcdef1234567890abcdef"
+        )
+    )
+    assertEquals("https://api.example.com/v1", gnkParsed.baseUrl)
+    assertEquals("gnk-abcdef1234567890abcdef", gnkParsed.apiKey)
+
+    val fmParsed = requireNotNull(
+        parseImportedProviderConfig(
+            "Base URL: https://api.example.com/v1\nAPI Key: fm_abcdef1234567890abcdef"
+        )
+    )
+    assertEquals("https://api.example.com/v1", fmParsed.baseUrl)
+    assertEquals("fm_abcdef1234567890abcdef", fmParsed.apiKey)
+}
+
+@Test
+fun parseImportedProviderConfig_parsesFreeTextWithSuffixedUrl() {
+    val parsed = requireNotNull(
+        parseImportedProviderConfig(
+            "接口地址：https://api.example.com/v1/chat/completions\nAPI Key: sk-suffixed1234567890abcdef"
+        )
+    )
+    assertEquals(ProviderKind.OPENAI_COMPATIBLE, parsed.kind)
+    assertEquals("https://api.example.com/v1", parsed.baseUrl)
+    assertEquals("sk-suffixed1234567890abcdef", parsed.apiKey)
+    assertEquals("api.example.com", parsed.name)
+}
+
+@Test
+fun parseImportedProviderConfig_parsesFreeTextWithBareHostUrl() {
+    val parsed = requireNotNull(
+        parseImportedProviderConfig(
+            "接口地址：https://api.example.com\nAPI Key: sk-barehost1234567890abcdef"
+        )
+    )
+    assertEquals(ProviderKind.OPENAI_COMPATIBLE, parsed.kind)
+    assertEquals("https://api.example.com/v1", parsed.baseUrl)
+    assertEquals("sk-barehost1234567890abcdef", parsed.apiKey)
+    assertEquals("api.example.com", parsed.name)
+}
+
+@Test
+fun parseImportedProviderConfig_returnsNullWhenFreeTextMissesUrlOrKey() {
+    assertNull(
+        parseImportedProviderConfig("https://api.example.com/v1")
+    )
+    assertNull(
+        parseImportedProviderConfig("API Key: sk-nourl1234567890abcdef")
+    )
+    assertNull(
+        parseImportedProviderConfig("This text contains neither an endpoint nor a key.")
+    )
+}
+
+@Test
+fun parseImportedProviderConfig_freeTextPrefersApiUrl() {
+    val parsed = requireNotNull(
+        parseImportedProviderConfig(
+            "文档：https://docs.example.com/guide\n接口地址：https://api.example.com/v1\nAPI Key: sk-preferapi1234567890abcdef"
+        )
+    )
+    assertEquals(ProviderKind.OPENAI_COMPATIBLE, parsed.kind)
+    assertEquals("https://api.example.com/v1", parsed.baseUrl)
+    assertEquals("sk-preferapi1234567890abcdef", parsed.apiKey)
+    assertEquals("api.example.com", parsed.name)
+}
     private fun encodedProvider(type: String, useResponseApi: Boolean = false): String {
         val payload = """
             {
