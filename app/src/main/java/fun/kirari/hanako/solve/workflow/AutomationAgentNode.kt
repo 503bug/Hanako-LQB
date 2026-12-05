@@ -19,13 +19,8 @@ import `fun`.kirari.llm.core.ChatMessage
 import `fun`.kirari.llm.core.ChatToolCall
 import `fun`.kirari.llm.core.ChatToolFunction
 import `fun`.kirari.llm.core.LlmEvent
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 
 internal class AutomationAgentNode(
     private val unifiedClient: UnifiedLLMClient,
