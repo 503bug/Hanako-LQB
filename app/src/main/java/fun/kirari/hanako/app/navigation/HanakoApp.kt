@@ -490,6 +490,7 @@ fun HanakoApp(viewModel: AppViewModel) {
                         )
                     }
                     composable(ROUTE_SETTINGS_PROVIDER) {
+                        val detectionStates by viewModel.modelDetectionStates.collectAsState()
                         ProviderSettingsScreen(
                             scrollRoute = ROUTE_SETTINGS_PROVIDER,
                             settings = settings,
@@ -498,7 +499,11 @@ fun HanakoApp(viewModel: AppViewModel) {
                             onOpenProvider = { providerId ->
                                 viewModel.selectProvider(providerId)
                                 navController.navigate(providerDetailRoute(providerId))
-                            }
+                            },
+                            onImportProvider = viewModel::importProvider,
+                            onDetectModels = viewModel::detectProviderModels,
+                            onResetDetection = viewModel::resetModelDetection,
+                            detectionStates = detectionStates
                         )
                     }
                     composable(ROUTE_SETTINGS_PROVIDER_DETAIL_PATTERN) { entry ->

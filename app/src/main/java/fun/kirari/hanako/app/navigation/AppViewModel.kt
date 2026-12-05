@@ -21,8 +21,11 @@ import `fun`.kirari.hanako.app.HanakoApplication
 import `fun`.kirari.hanako.core.data.AppSettings
 import `fun`.kirari.hanako.core.data.HistoryCommandResult
 import `fun`.kirari.hanako.core.data.HistoryMarkerColor
+import `fun`.kirari.hanako.core.data.ImportedProviderConfig
 import `fun`.kirari.hanako.core.model.QuotedFragment
 import `fun`.kirari.hanako.core.data.QuestionCardArtifact
+import `fun`.kirari.hanako.core.data.normalizeProviderBaseUrl
+import `fun`.kirari.hanako.feature.settings.presentation.ProviderImportOutcome
 import `fun`.kirari.hanako.core.data.AssistantPreset
 import `fun`.kirari.hanako.core.data.AutomationSettings
 import `fun`.kirari.hanako.core.data.ModelPurpose
@@ -193,6 +196,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addProvider(preset: ProviderPreset = ProviderPreset.CUSTOM) {
         settingsEditorController.addProvider(preset)
+    }
+
+    fun importProvider(imported: ImportedProviderConfig): ProviderImportOutcome {
+        val normalizedBaseUrl = normalizeProviderBaseUrl(imported.baseUrl)
+        val existing = settings.value.providers.firstOrNull {
+            normalizeProviderBaseUrl(it.baseUrl).equals(normalizedBaseUrl, ignoreCase = true)
+        }
+        return settingsEditorController.importProvider(imported, existing)
     }
 
     fun selectProvider(providerId: String) {

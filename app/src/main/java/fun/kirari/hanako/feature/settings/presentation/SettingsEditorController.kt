@@ -2,6 +2,7 @@ package `fun`.kirari.hanako.feature.settings.presentation
 
 import `fun`.kirari.hanako.core.data.AssistantPreset
 import `fun`.kirari.hanako.core.data.AutomationSettings
+import `fun`.kirari.hanako.core.data.ImportedProviderConfig
 import `fun`.kirari.hanako.core.data.ModelPurpose
 import `fun`.kirari.hanako.core.data.ModelProviderConfig
 import `fun`.kirari.hanako.core.data.ModelSelection
@@ -16,10 +17,14 @@ import `fun`.kirari.hanako.core.data.defaultAssistant
 import `fun`.kirari.hanako.core.data.defaultProvider
 import `fun`.kirari.hanako.core.data.isProtectedKirariProvider
 import `fun`.kirari.hanako.core.data.modelSelectionFor
+import `fun`.kirari.hanako.core.data.normalizeProviderBaseUrl
 import `fun`.kirari.llm.core.ProviderKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+/** 粘贴导入的结果：导入（新建或更新）的提供方，以及是否为更新已有提供方。 */
+data class ProviderImportOutcome(val provider: ModelProviderConfig, val updatedExisting: Boolean)
 
 internal class SettingsEditorController(
     private val scope: CoroutineScope,
@@ -58,6 +63,47 @@ internal class SettingsEditorController(
                 )
             }
         }
+    }
+
+    /**
+     * 粘贴导入提供方：同归一化 Base URL 的提供方已存在时只改它的 apiKey
+     * （名称为空时补名字），不存在时新建一个提供方并选中它。
+     * 同步返回导入结果（id 在写库前已确定），调用方可用它立即触发模型检测。
+     * apiKey 只进配置，不打日志。
+     * @param existing 同归一化 Base URL 的已有提供方，没有传 null。
+     */
+    fun importProvider(imported: ImportedProviderConfig, existing: ModelProviderConfig?): ProviderImportOutcome {
+        if (existing != null) {
+            val updated = existing.copy(
+                apiKey = imported.apiKey,
+                name = if (existing.name.isBlank()) imported.name?.takeIf { it.isNotBlank() } ?: existing.name else existing.name
+            )
+            scope.launch {
+                repository.update { current ->
+                    current.copy(
+                        providers = current.providers.map { if (it.id == existing.id) updated else it }
+                    )
+                }
+            }
+            return ProviderImportOutcome(updated, true)
+        }
+        val host = normalizeProviderBaseUrl(imported.baseUrl)
+            .substringAfter("://", "").substringBefore("/").removePrefix("www.")
+        val created = ModelProviderConfig(
+            name = imported.name?.takeIf { it.isNotBlank() } ?: host.ifBlank { "自定义提供方" },
+            kind = imported.kind,
+            baseUrl = imported.baseUrl,
+            apiKey = imported.apiKey
+        )
+        scope.launch {
+            repository.update { current ->
+                current.copy(
+                    providers = current.providers + created,
+                    selectedProviderId = created.id
+                )
+            }
+        }
+        return ProviderImportOutcome(created, false)
     }
 
     fun selectProvider(providerId: String) {
